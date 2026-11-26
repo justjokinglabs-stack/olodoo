@@ -1,0 +1,10 @@
+{
+  "description": "A pass-and-play party game for friends, paired with an admin studio to manage prompts, gameplay rules, and live game operations.",
+  "robots": {
+    "index": false
+  },
+  "accessibility": {
+    "addBypassLinks": false,
+    "ignoreReducedMotion": false
+  }
+}

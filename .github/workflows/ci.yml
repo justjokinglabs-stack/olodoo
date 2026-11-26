@@ -1,0 +1,22 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10.34.3 # keep in sync with .mise.toml
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24.22.3 # keep in sync with .mise.toml
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm typecheck
+      - run: pnpm test
+      # shortcut: no `pnpm build` here — it needs Figma Make's platform env vars; add it after the hosting move (phase 3).

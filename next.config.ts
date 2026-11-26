@@ -35,10 +35,6 @@ const nextConfig: NextConfig = {
     loader: 'custom',
     loaderFile: './figma-image-loader.ts',
   },
-  // Don't block publishing or preview deploys on errors if the emitted JS is valid
-  typescript: {
-    ignoreBuildErrors: true,
-  },
   // `next dev` serves the Make preview at a per-sandbox cross-origin host. Next
   // blocks its dev resources (`/_next/*`, HMR WebSocket, internal endpoints)
   // unless the origin is listed here, and a blocked HMR socket stalls Turbopack

@@ -1,0 +1,409 @@
+import { describe, expect, it } from 'vitest'
+import type { GameCatalog, LinkedGameMode, RoomPlayer } from '@/types/olodo'
+import {
+  applyRoomAction,
+  evaluateRoomTimeouts,
+  hydrateRoomDoc,
+  projectRoomForPlayer,
+  projectRoomForStage,
+  serializeRoomForDb,
+  type AuthoritativeRoomData,
+} from './roomEngine'
+
+const NOW = 1_000_000
+
+const pack = (gameMode: GameCatalog['partyPacks'][number]['gameMode'], extra = {}) => ({
+  id: `pk-${gameMode}`,
+  code: `PK-${gameMode}`,
+  slug: `pk-${gameMode}`,
+  title: gameMode,
+  gameMode,
+  categoryHint: 'TEST',
+  promptText: 'Test prompt',
+  secretWord: null,
+  truthAnswer: null,
+  decoyOptions: [],
+  crossfirePairs: [],
+  timerSeconds: 30,
+  difficulty: 'Easy' as const,
+  active: true,
+  ...extra,
+})
+
+const catalog: GameCatalog = {
+  prompts: [
+    {
+      id: 'pr1',
+      code: 'PR1',
+      slug: 'pr1',
+      prompt: 'Name three animals that live in water.',
+      helper: '',
+      category: 'Quick Fire',
+      playStyle: 'solo',
+      answersRequired: 3,
+      difficulty: 'Easy',
+      active: true,
+    },
+  ],
+  stems: [
+    {
+      id: 'st1',
+      letters: 'STR',
+      slug: 'str',
+      tier: 'tier2',
+      difficulty: 'easy',
+      timerSeconds: 5,
+      validWordCount: 100,
+      sampleWords: ['street'],
+      chokeRate: 0,
+      attemptsCount: 0,
+      active: true,
+    },
+  ],
+  partyPacks: [
+    pack('fake_olodo', { secretWord: 'JOLLOF', decoyOptions: ['JOLLOF', 'SUYA', 'PLANTAIN', 'AMALA'] }),
+    pack('bomb_link'),
+    pack('hivemind', { decoyOptions: ['Apple', 'Banana'] }),
+    pack('fib_flame', { truthAnswer: 'Lagos' }),
+    pack('crossfire', {
+      crossfirePairs: [
+        { directive: 'TAP 8 x 7', tileLabel: '56' },
+        { directive: 'TAP CAPITAL OF GHANA', tileLabel: 'ACCRA' },
+        { directive: 'TAP RINGED PLANET', tileLabel: 'SATURN' },
+        { directive: 'TAP GOLD', tileLabel: 'AU' },
+      ],
+    }),
+  ],
+  mechanics: {
+    quickFireSeconds: 5,
+    socialSkillsSeconds: 10,
+    multiAnswerSeconds: 5,
+    bluffInputSeconds: 20,
+    hivemindSeconds: 7,
+    bombMinFuseSeconds: 16,
+    bombMaxFuseSeconds: 28,
+    defaultStrikeThreshold: 3,
+    maxPartyDevices: 10,
+    juryConsensusMode: 'majority',
+    enableOnScreenTimer: true,
+    enableForfeitRandomizer: true,
+    enableAudioHaptics: true,
+    strictSafePlayMode: true,
+    safeForfeits: ['Do a dramatic gasp.', 'Narrate your walk.'],
+  },
+  auditLogs: [],
+  generatedAt: new Date(NOW).toISOString(),
+}
+
+function makeRoom(mode: LinkedGameMode, count = 3, strikeThreshold = 3): AuthoritativeRoomData {
+  const players: RoomPlayer[] = Array.from({ length: count }, (_, i) => ({
+    id: `p${i + 1}`,
+    name: `Player ${i + 1}`,
+    color: 'amber',
+    strikes: 0,
+    score: 0,
+    eliminated: false,
+    eliminatedOrder: null,
+    isHost: i === 0,
+    isReady: true,
+    lastSeenAt: NOW,
+  }))
+  return {
+    roomCode: 'TEST',
+    status: 'lobby',
+    activeMode: mode,
+    hostPlayerId: 'p1',
+    strikeThreshold,
+    round: 1,
+    version: 1,
+    players,
+    playerSecrets: Object.fromEntries(players.map((p) => [p.id, `secret-${p.id}`])),
+    forfeit: null,
+    ghostFeed: [],
+    modeState: { kind: 'idle' },
+  }
+}
+
+function act(room: AuthoritativeRoomData, playerId: string, type: string, payload = {}) {
+  return applyRoomAction(room, playerId, { type, payload }, catalog, NOW)
+}
+
+function startedRoom(mode: LinkedGameMode, count = 3, strikeThreshold = 3) {
+  const room = makeRoom(mode, count, strikeThreshold)
+  expect(act(room, 'p1', 'START_MATCH')).toEqual({})
+  expect(room.status).toBe('playing')
+  return room
+}
+
+const strikesOf = (room: AuthoritativeRoomData, id: string) =>
+  room.players.find((p) => p.id === id)!.strikes
+
+type ModeState = AuthoritativeRoomData['modeState']
+// Jury modes share one state type whose `kind` is a union, so plain Extract<> would give never.
+type ModeOf<K> = ModeState extends infer M ? (M extends { kind: infer MK } ? (K extends MK ? M : never) : never) : never
+
+function modeState<K extends ModeState['kind']>(room: AuthoritativeRoomData, kind: K) {
+  const ms = room.modeState
+  if (ms.kind !== kind) throw new Error(`expected ${kind}, got ${ms.kind}`)
+  return ms as ModeOf<K>
+}
+
+describe('lobby', () => {
+  it('only the host can start, and needs 2+ players', () => {
+    const room = makeRoom('hivemind', 1)
+    expect(act(room, 'p1', 'START_MATCH').error).toBeTruthy()
+    const room2 = makeRoom('hivemind', 2)
+    expect(act(room2, 'p2', 'START_MATCH').error).toBeTruthy()
+    expect(act(room2, 'p1', 'START_MATCH')).toEqual({})
+  })
+})
+
+describe('fake_olodo', () => {
+  it('clues, vote out the impostor, wrong last-stand guess strikes the impostor', () => {
+    const room = startedRoom('fake_olodo')
+    const ms = modeState(room, 'fake_olodo')
+    const impostor = ms.impostorId
+    const innocents = room.players.map((p) => p.id).filter((id) => id !== impostor)
+
+    for (const id of [...ms.speakerOrder]) act(room, id, 'SUBMIT_CLUE', { clue: 'tasty' })
+    expect(ms.phase).toBe('voting')
+
+    for (const id of innocents) act(room, id, 'CAST_VOTE', { targetPlayerId: impostor })
+    act(room, impostor, 'CAST_VOTE', { targetPlayerId: innocents[0] })
+    expect(ms.phase).toBe('last_stand')
+
+    expect(act(room, innocents[0], 'GUESS_SECRET', { guess: 'X' }).error).toBeTruthy()
+    act(room, impostor, 'GUESS_SECRET', { guess: 'SUYA' })
+    expect(ms.phase).toBe('reveal')
+    expect(ms.pendingStrikeIds).toEqual([impostor])
+
+    act(room, 'p1', 'CONFIRM_ROUND_OUTCOME')
+    expect(room.status).toBe('forfeit')
+    expect(strikesOf(room, impostor)).toBe(1)
+
+    act(room, 'p1', 'RESOLVE_FORFEIT')
+    expect(room.status).toBe('playing')
+    expect(room.round).toBe(2)
+  })
+
+  it('hides the secret word from the impostor and the TV stage until reveal', () => {
+    const room = startedRoom('fake_olodo')
+    const ms = modeState(room, 'fake_olodo')
+    const innocent = room.players.find((p) => p.id !== ms.impostorId)!.id
+
+    const forImpostor = projectRoomForPlayer(room, ms.impostorId, NOW).modeState
+    const forInnocent = projectRoomForPlayer(room, innocent, NOW).modeState
+    const forStage = projectRoomForStage(room, NOW).modeState
+    expect(forImpostor.kind === 'fake_olodo' && forImpostor.secretWord).toBe(null)
+    expect(forInnocent.kind === 'fake_olodo' && forInnocent.secretWord).toBe('JOLLOF')
+    expect(forStage.kind === 'fake_olodo' && forStage.secretWord).toBe(null)
+    expect(forInnocent.kind === 'fake_olodo' && forInnocent.revealedImpostorId).toBe(null)
+  })
+})
+
+describe('bomb_link', () => {
+  it('passes the bomb, rejects repeated words, explodes on the holder at fuse end', () => {
+    const room = startedRoom('bomb_link')
+    const ms = modeState(room, 'bomb_link')
+    const first = ms.holderId
+    const target = room.players.find((p) => p.id !== first)!.id
+
+    expect(act(room, target, 'FLING_BOMB', { targetPlayerId: first }).error).toBeTruthy()
+    expect(act(room, first, 'FLING_BOMB', { targetPlayerId: target, spokenWord: 'Street' })).toEqual({})
+    expect(ms.holderId).toBe(target)
+    expect(act(room, target, 'FLING_BOMB', { targetPlayerId: first, spokenWord: 'street' }).error).toMatch(
+      /ALREADY USED/,
+    )
+
+    expect(evaluateRoomTimeouts(room, catalog, ms.fuseEndsAt)).toBe(true)
+    expect(room.status).toBe('forfeit')
+    expect(strikesOf(room, target)).toBe(1)
+  })
+})
+
+describe('hivemind', () => {
+  it('the lone answer outside the majority takes the strike', () => {
+    const room = startedRoom('hivemind')
+    const ms = modeState(room, 'hivemind')
+    act(room, 'p1', 'SUBMIT_HIVEMIND', { answer: 'Apples' })
+    act(room, 'p2', 'SUBMIT_HIVEMIND', { answer: 'apple' })
+    act(room, 'p3', 'SUBMIT_HIVEMIND', { answer: 'Banana' })
+    expect(ms.phase).toBe('reveal')
+    expect(ms.loneOlodoIds).toEqual(['p3'])
+
+    act(room, 'p1', 'CONFIRM_ROUND_OUTCOME')
+    expect(room.status).toBe('forfeit')
+    expect(strikesOf(room, 'p3')).toBe(1)
+  })
+})
+
+describe('fib_flame', () => {
+  it('scores bluffs and truth picks; lowest scorer takes the strike', () => {
+    const room = startedRoom('fib_flame')
+    const ms = modeState(room, 'fib_flame')
+
+    expect(act(room, 'p1', 'SUBMIT_BLUFF', { text: 'lagos' }).error).toMatch(/actual truth/)
+    act(room, 'p1', 'SUBMIT_BLUFF', { text: 'Abuja' })
+    act(room, 'p2', 'SUBMIT_BLUFF', { text: 'Kano' })
+    act(room, 'p3', 'SUBMIT_BLUFF', { text: 'Ibadan' })
+    expect(ms.phase).toBe('vote_card')
+    expect(ms.options).toHaveLength(4)
+
+    const truth = ms.options.find((o) => o.isTruth)!.optionId
+    const p1Bluff = ms.options.find((o) => o.authorId === 'p1')!.optionId
+    expect(act(room, 'p1', 'VOTE_BLUFF', { optionId: p1Bluff }).error).toBeTruthy()
+    act(room, 'p1', 'VOTE_BLUFF', { optionId: truth })
+    act(room, 'p2', 'VOTE_BLUFF', { optionId: p1Bluff })
+    act(room, 'p3', 'VOTE_BLUFF', { optionId: truth })
+    expect(ms.phase).toBe('reveal')
+    expect(room.players.map((p) => p.score)).toEqual([250, 0, 150])
+    expect(ms.failingIds).toEqual(['p2'])
+
+    act(room, 'p1', 'CONFIRM_ROUND_OUTCOME')
+    expect(strikesOf(room, 'p2')).toBe(1)
+  })
+
+  it('does not mark the truth card before reveal', () => {
+    const room = startedRoom('fib_flame')
+    for (const id of ['p1', 'p2', 'p3']) act(room, id, 'SUBMIT_BLUFF', { text: `bluff ${id}` })
+    const view = projectRoomForPlayer(room, 'p2', NOW).modeState
+    if (view.kind !== 'fib_flame') throw new Error('wrong mode')
+    expect(view.options.every((o) => o.isTruth === undefined && o.authorId === undefined)).toBe(true)
+  })
+})
+
+describe('crossfire', () => {
+  it('clearing every directive ends the round with no strikes', () => {
+    const room = startedRoom('crossfire')
+    const ms = modeState(room, 'crossfire')
+
+    for (let guard = 0; ms.phase === 'active' && guard < 20; guard += 1) {
+      const label = Object.values(ms.directivesByPlayer).find(Boolean)!.tileLabel
+      const holder = Object.entries(ms.tilesByPlayer).find(([, tiles]) => tiles.includes(label))![0]
+      expect(act(room, holder, 'TAP_CROSSFIRE_TILE', { tileLabel: label })).toEqual({})
+    }
+    expect(ms.phase).toBe('cleared')
+    expect(ms.clearedCount).toBe(ms.totalDirectives)
+    expect(room.players.every((p) => p.strikes === 0)).toBe(true)
+
+    act(room, 'p1', 'CONFIRM_ROUND_OUTCOME')
+    expect(room.round).toBe(2)
+  })
+
+  it('a misfired tile strikes the tapper', () => {
+    const room = startedRoom('crossfire')
+    act(room, 'p2', 'TAP_CROSSFIRE_TILE', { tileLabel: 'NOT A TILE' })
+    expect(room.status).toBe('forfeit')
+    expect(strikesOf(room, 'p2')).toBe(1)
+  })
+})
+
+describe('jury modes', () => {
+  it('word_jury: a valid verdict scores the hot seat and deals the next round', () => {
+    const room = startedRoom('word_jury')
+    const ms = modeState(room, 'word_jury')
+    expect(ms.challengeTitle).toBe('STR-')
+    const hot = ms.activePlayerId
+    const juror = room.players.find((p) => p.id !== hot)!.id
+
+    act(room, hot, 'CLAIM_SPOKEN', { claim: 'Strawberry' })
+    act(room, juror, 'JURY_VERDICT', { verdict: 'valid' })
+    expect(room.round).toBe(2)
+    expect(room.players.find((p) => p.id === hot)!.score).toBe(75)
+  })
+
+  it('prompt_jury: a strike verdict forfeits the hot seat', () => {
+    const room = startedRoom('prompt_jury')
+    const hot = modeState(room, 'prompt_jury').activePlayerId
+    const juror = room.players.find((p) => p.id !== hot)!.id
+    act(room, juror, 'JURY_VERDICT', { verdict: 'strike' })
+    expect(room.status).toBe('forfeit')
+    expect(strikesOf(room, hot)).toBe(1)
+  })
+})
+
+describe('elimination and victory', () => {
+  it('reaching the strike limit eliminates; last player standing wins', () => {
+    const room = startedRoom('prompt_jury', 2, 1)
+    const hot = modeState(room, 'prompt_jury').activePlayerId
+    const juror = room.players.find((p) => p.id !== hot)!.id
+    act(room, juror, 'JURY_VERDICT', { verdict: 'strike' })
+    expect(room.players.find((p) => p.id === hot)!.eliminated).toBe(true)
+    act(room, juror, 'RESOLVE_FORFEIT')
+    expect(room.status).toBe('victory')
+  })
+})
+
+describe('persistence', () => {
+  it('serialize then hydrate keeps the room intact', () => {
+    const room = startedRoom('fake_olodo')
+    const { lastActivityAt: _ignored, ...doc } = serializeRoomForDb(room)
+    expect(hydrateRoomDoc(doc)).toEqual(room)
+  })
+})
+
+// Known bugs from the production roadmap's launch-blocker list. `it.fails` passes while the
+// bug exists; when phase 1 fixes one, its test starts failing — switch it to `it` then.
+describe('known bugs (fix in phase 1)', () => {
+  it.fails('blocker 3: Fib & Flame option ids do not reveal the truth or the author', () => {
+    const room = startedRoom('fib_flame')
+    for (const id of ['p1', 'p2', 'p3']) act(room, id, 'SUBMIT_BLUFF', { text: `bluff ${id}` })
+    const view = projectRoomForPlayer(room, 'p2', NOW).modeState
+    if (view.kind !== 'fib_flame') throw new Error('wrong mode')
+    for (const o of view.options) {
+      expect(o.optionId).not.toMatch(/truth|p1|p2|p3/)
+    }
+  })
+
+  it.fails('blocker 6: confirming a reveal twice adds only one strike', () => {
+    const room = startedRoom('hivemind')
+    act(room, 'p1', 'SUBMIT_HIVEMIND', { answer: 'apple' })
+    act(room, 'p2', 'SUBMIT_HIVEMIND', { answer: 'apple' })
+    act(room, 'p3', 'SUBMIT_HIVEMIND', { answer: 'banana' })
+    act(room, 'p1', 'CONFIRM_ROUND_OUTCOME')
+    act(room, 'p2', 'CONFIRM_ROUND_OUTCOME')
+    expect(strikesOf(room, 'p3')).toBe(1)
+  })
+
+  it.fails('blocker 6: a late jury vote after the verdict adds no extra strike', () => {
+    const room = startedRoom('prompt_jury', 4)
+    const hot = modeState(room, 'prompt_jury').activePlayerId
+    const jurors = room.players.filter((p) => p.id !== hot).map((p) => p.id)
+    act(room, jurors[0], 'JURY_VERDICT', { verdict: 'strike' })
+    act(room, jurors[1], 'JURY_VERDICT', { verdict: 'strike' })
+    act(room, jurors[2], 'JURY_VERDICT', { verdict: 'strike' })
+    expect(strikesOf(room, hot)).toBe(1)
+  })
+
+  it.fails('blocker 9: an eliminated player cannot submit a Hivemind answer', () => {
+    const room = startedRoom('hivemind')
+    room.players[2].eliminated = true
+    act(room, 'p3', 'SUBMIT_HIVEMIND', { answer: 'apple' })
+    act(room, 'p1', 'SUBMIT_HIVEMIND', { answer: 'apple' })
+    expect(modeState(room, 'hivemind').phase).toBe('input')
+  })
+
+  it.fails('blocker 10: a non-host cannot rewind a last stand by opening voting', () => {
+    const room = startedRoom('fake_olodo')
+    const ms = modeState(room, 'fake_olodo')
+    ms.phase = 'last_stand'
+    act(room, 'p2', 'OPEN_VOTING')
+    expect(ms.phase).toBe('last_stand')
+  })
+
+  it.fails('blocker 10: the hot-seat player cannot pass their own jury vote', () => {
+    const room = startedRoom('prompt_jury')
+    const hot = modeState(room, 'prompt_jury').activePlayerId
+    act(room, hot, 'JURY_VERDICT', { verdict: 'valid' })
+    expect(room.round).toBe(1)
+  })
+
+  it.fails('crossfire: a player cannot tap a tile that is not on their console', () => {
+    const room = startedRoom('crossfire')
+    const ms = modeState(room, 'crossfire')
+    const label = Object.values(ms.directivesByPlayer).find(Boolean)!.tileLabel
+    const outsider = Object.entries(ms.tilesByPlayer).find(([, tiles]) => !tiles.includes(label))![0]
+    act(room, outsider, 'TAP_CROSSFIRE_TILE', { tileLabel: label })
+    expect(ms.clearedCount).toBe(0)
+  })
+})

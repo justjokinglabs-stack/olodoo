@@ -492,6 +492,8 @@ export function triggerStrikeForfeit(
   challenge: string,
   mechanics: CatalogMechanics,
 ) {
+  // One strike per outcome: a repeat trigger during the forfeit (or after the match) is a no-op.
+  if (room.status !== 'playing') return
   const validIds = failingIds.filter((id) => room.players.some((p) => p.id === id))
   if (validIds.length === 0) {
     room.round += 1
@@ -1031,6 +1033,16 @@ export function evaluateRoomTimeouts(
   return changed
 }
 
+/** Stable rejection codes (ARCHITECTURE "API v1"); the message is for display only. */
+export type EngineErrorCode = 'NOT_ALLOWED' | 'PHASE_MISMATCH'
+
+export interface EngineResult {
+  error?: string
+  code?: EngineErrorCode
+}
+
+const reject = (code: EngineErrorCode, error: string): EngineResult => ({ error, code })
+
 function requiredJuryVotes(nonActiveCount: number, mode: CatalogMechanics['juryConsensusMode']): number {
   if (nonActiveCount <= 1) return 1
   if (mode === 'two_votes') return Math.min(2, nonActiveCount)
@@ -1043,7 +1055,7 @@ export function applyRoomAction(
   action: { type: string; payload?: Record<string, unknown> },
   catalog: GameCatalog,
   now = Date.now(),
-): { error?: string } {
+): EngineResult {
   const actor = room.players.find((p) => p.id === playerId)
   if (!actor) return { error: 'Player seat not found in this room.' }
   actor.lastSeenAt = now
@@ -1438,7 +1450,12 @@ export function applyRoomAction(
     }
 
     case 'JURY_VERDICT': {
-      if (room.modeState.kind !== 'word_jury' && room.modeState.kind !== 'prompt_jury') return {}
+      if (
+        room.status !== 'playing' ||
+        (room.modeState.kind !== 'word_jury' && room.modeState.kind !== 'prompt_jury')
+      ) {
+        return reject('PHASE_MISMATCH', 'The jury is not in session.')
+      }
       const ms = room.modeState
       const verdict = payload.verdict === 'valid' ? 'valid' : 'strike'
       const hype = sanitizeSafeText(String(payload.hype ?? ''), 24)
@@ -1477,7 +1494,15 @@ export function applyRoomAction(
 
     // === ADVANCE / CONFIRM REVEAL STRIKES ===
     case 'CONFIRM_ROUND_OUTCOME': {
+      if (!actor.isHost) return reject('NOT_ALLOWED', 'Only the host can confirm the round outcome.')
       const ms = room.modeState
+      if (
+        room.status !== 'playing' ||
+        !('phase' in ms) ||
+        (ms.phase !== 'reveal' && ms.phase !== 'cleared')
+      ) {
+        return reject('PHASE_MISMATCH', 'There is no round outcome to confirm right now.')
+      }
       if (ms.kind === 'fake_olodo' && ms.phase === 'reveal') {
         if (ms.pendingStrikeIds.length > 0) {
           triggerStrikeForfeit(

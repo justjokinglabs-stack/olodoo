@@ -357,6 +357,74 @@ describe('elimination and victory', () => {
   })
 })
 
+describe('strikes apply once per outcome', () => {
+  const hivemindReveal = () => {
+    const room = startedRoom('hivemind')
+    act(room, 'p1', 'SUBMIT_HIVEMIND', { answer: 'apple' })
+    act(room, 'p2', 'SUBMIT_HIVEMIND', { answer: 'apple' })
+    act(room, 'p3', 'SUBMIT_HIVEMIND', { answer: 'banana' })
+    return room
+  }
+
+  it('blocker 6: confirming a reveal twice adds only one strike', () => {
+    const room = hivemindReveal()
+    act(room, 'p1', 'CONFIRM_ROUND_OUTCOME')
+    act(room, 'p2', 'CONFIRM_ROUND_OUTCOME')
+    expect(strikesOf(room, 'p3')).toBe(1)
+    expect(act(room, 'p1', 'CONFIRM_ROUND_OUTCOME').code).toBe('PHASE_MISMATCH')
+    expect(strikesOf(room, 'p3')).toBe(1)
+  })
+
+  it('blocker 6: a late jury vote after the verdict adds no extra strike', () => {
+    const room = startedRoom('prompt_jury', 4)
+    const hot = modeState(room, 'prompt_jury').activePlayerId
+    const jurors = room.players.filter((p) => p.id !== hot).map((p) => p.id)
+    act(room, jurors[0], 'JURY_VERDICT', { verdict: 'strike' })
+    act(room, jurors[1], 'JURY_VERDICT', { verdict: 'strike' })
+    expect(act(room, jurors[2], 'JURY_VERDICT', { verdict: 'strike' }).code).toBe('PHASE_MISMATCH')
+    expect(strikesOf(room, hot)).toBe(1)
+  })
+
+  it('only the host confirms a round outcome, and only at a reveal', () => {
+    const early = startedRoom('hivemind')
+    expect(act(early, 'p1', 'CONFIRM_ROUND_OUTCOME').code).toBe('PHASE_MISMATCH')
+    expect(early.round).toBe(1)
+
+    const room = hivemindReveal()
+    expect(act(room, 'p2', 'CONFIRM_ROUND_OUTCOME').code).toBe('NOT_ALLOWED')
+    expect(room.status).toBe('playing')
+    expect(strikesOf(room, 'p3')).toBe(0)
+  })
+
+  it('a second Crossfire misfire during the forfeit leaves strikes at 1', () => {
+    const room = startedRoom('crossfire')
+    const ms = modeState(room, 'crossfire')
+    // The queued pair's tile is always dealt to p2 and matches no active directive.
+    const queued = ms.remainingQueue[0].tileLabel
+    expect(ms.tilesByPlayer.p2).toContain(queued)
+    act(room, 'p2', 'TAP_CROSSFIRE_TILE', { tileLabel: queued })
+    expect(room.status).toBe('forfeit')
+    act(room, 'p2', 'TAP_CROSSFIRE_TILE', { tileLabel: queued })
+    expect(strikesOf(room, 'p2')).toBe(1)
+  })
+
+  it('a bomb fling or AFK skip after the explosion adds no strike', () => {
+    const room = startedRoom('bomb_link')
+    const ms = modeState(room, 'bomb_link')
+    const holder = ms.holderId
+    const other = room.players.find((p) => p.id !== holder)!.id
+    evaluateRoomTimeouts(room, catalog, ms.fuseEndsAt)
+    expect(room.status).toBe('forfeit')
+
+    const later = ms.fuseEndsAt + 1
+    applyRoomAction(room, holder, { type: 'FLING_BOMB', payload: { targetPlayerId: other } }, catalog, later)
+    applyRoomAction(room, 'p1', { type: 'SKIP_AFK_PHASE' }, catalog, later)
+    evaluateRoomTimeouts(room, catalog, later)
+    expect(strikesOf(room, holder)).toBe(1)
+    expect(strikesOf(room, other)).toBe(0)
+  })
+})
+
 describe('content deck', () => {
   const words = ['JOLLOF', 'SUYA', 'PLANTAIN', 'AMALA', 'MOI MOI']
   const fivePacks = words.map((word, i) =>
@@ -421,26 +489,6 @@ describe('persistence', () => {
 // Known bugs from the production roadmap's launch-blocker list. `it.fails` passes while the
 // bug exists; when phase 1 fixes one, its test starts failing — switch it to `it` then.
 describe('known bugs (fix in phase 1)', () => {
-  it.fails('blocker 6: confirming a reveal twice adds only one strike', () => {
-    const room = startedRoom('hivemind')
-    act(room, 'p1', 'SUBMIT_HIVEMIND', { answer: 'apple' })
-    act(room, 'p2', 'SUBMIT_HIVEMIND', { answer: 'apple' })
-    act(room, 'p3', 'SUBMIT_HIVEMIND', { answer: 'banana' })
-    act(room, 'p1', 'CONFIRM_ROUND_OUTCOME')
-    act(room, 'p2', 'CONFIRM_ROUND_OUTCOME')
-    expect(strikesOf(room, 'p3')).toBe(1)
-  })
-
-  it.fails('blocker 6: a late jury vote after the verdict adds no extra strike', () => {
-    const room = startedRoom('prompt_jury', 4)
-    const hot = modeState(room, 'prompt_jury').activePlayerId
-    const jurors = room.players.filter((p) => p.id !== hot).map((p) => p.id)
-    act(room, jurors[0], 'JURY_VERDICT', { verdict: 'strike' })
-    act(room, jurors[1], 'JURY_VERDICT', { verdict: 'strike' })
-    act(room, jurors[2], 'JURY_VERDICT', { verdict: 'strike' })
-    expect(strikesOf(room, hot)).toBe(1)
-  })
-
   it.fails('blocker 9: an eliminated player cannot submit a Hivemind answer', () => {
     const room = startedRoom('hivemind')
     room.players[2].eliminated = true

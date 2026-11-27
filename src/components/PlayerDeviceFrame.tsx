@@ -192,10 +192,10 @@ export function PlayerDeviceFrame({
 
   const fetchLatestRoom = useCallback(async (creds: RoomSessionCredentials) => {
     try {
-      const res = await fetch(
-        `/api/rooms/${encodeURIComponent(creds.roomCode)}?playerId=${encodeURIComponent(creds.playerId)}&secret=${encodeURIComponent(creds.playerSecret)}`,
-        { cache: 'no-store' },
-      )
+      const res = await fetch(`/api/rooms/${encodeURIComponent(creds.roomCode)}`, {
+        cache: 'no-store',
+        headers: { Authorization: `Bearer ${creds.seatToken}` },
+      })
       if (res.status === 401 || res.status === 404 || res.status === 410) {
         // The seat or the room is gone for good (410: idle room ended), so drop the saved session.
         const data = (await res.json().catch(() => ({}))) as { error?: { message?: string } }
@@ -239,7 +239,8 @@ export function PlayerDeviceFrame({
       const saved = window.sessionStorage.getItem(storageKey)
       if (saved && !initialUrlRoomCode) {
         const parsed = JSON.parse(saved) as RoomSessionCredentials
-        if (parsed.roomCode && parsed.playerId && parsed.playerSecret) {
+        // Sessions saved before seat tokens have no seatToken; they no longer work.
+        if (parsed.roomCode && parsed.playerId && parsed.seatToken) {
           setSession(parsed)
           setScreen('partyRoom')
           void fetchLatestRoom(parsed)
@@ -353,13 +354,11 @@ export function PlayerDeviceFrame({
       try {
         const res = await fetch(`/api/rooms/${encodeURIComponent(session.roomCode)}/action`, {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            playerId: session.playerId,
-            playerSecret: session.playerSecret,
-            type,
-            payload,
-          }),
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${session.seatToken}`,
+          },
+          body: JSON.stringify({ type, payload }),
         })
         const data = (await res.json()) as { error?: { message?: string }; room?: ProjectedRoomState }
         if (data.room) {

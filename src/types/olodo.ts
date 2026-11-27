@@ -266,8 +266,9 @@ export interface ProjectedRoomState {
 export interface RoomSessionCredentials {
   roomCode: string
   playerId: string
-  playerSecret: string
   playerName: string
+  /** Sent as `Authorization: Bearer`; never put it in a URL. */
+  seatToken: string
 }
 
 export interface ActiveRoomSummary {

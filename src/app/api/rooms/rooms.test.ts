@@ -56,31 +56,53 @@ describe('room routes', () => {
   it('host, join, read, act and watch through the real handlers', async () => {
     const hosted = await createOrJoin(post('http://x/api/rooms', { intent: 'host', playerName: 'Host' }))
     expect(hosted.status).toBe(200)
-    const host = (await hosted.json()) as { session: { roomCode: string; playerId: string; playerSecret: string } }
+    const host = (await hosted.json()) as { session: { roomCode: string; playerId: string; seatToken: string } }
     const code = host.session.roomCode
+    const auth = { authorization: `Bearer ${host.session.seatToken}` }
 
     const joined = await createOrJoin(post('http://x/api/rooms', { intent: 'join', roomCode: code, playerName: 'Ada' }))
     expect(joined.status).toBe(200)
 
-    const state = await readState(
-      new Request(`http://x/api/rooms/${code}?playerId=${host.session.playerId}&secret=${host.session.playerSecret}`),
-      params(code),
-    )
+    const state = await readState(new Request(`http://x/api/rooms/${code}`, { headers: auth }), params(code))
     expect(state.status).toBe(200)
     expect(((await state.json()) as { room: { players: unknown[] } }).room.players).toHaveLength(2)
 
     const acted = await sendAction(
-      post(`http://x/api/rooms/${code}/action`, {
-        type: 'START_MATCH',
-        playerId: host.session.playerId,
-        playerSecret: host.session.playerSecret,
-      }),
+      post(`http://x/api/rooms/${code}/action`, { type: 'START_MATCH' }, auth),
       params(code),
     )
     expect(acted.status).toBe(200)
 
     const stage = await readStage(new Request(`http://x/api/rooms/${code}/stage`), params(code))
     expect(((await stage.json()) as { room: { status: string } }).room.status).toBe('playing')
+  })
+
+  it('a state read with only query parameters is 401; the bearer header is 200 (P1.12)', async () => {
+    const hosted = await createOrJoin(post('http://x/api/rooms', { intent: 'host', playerName: 'Host' }))
+    const { session } = (await hosted.json()) as { session: { roomCode: string; playerId: string; seatToken: string } }
+    const code = session.roomCode
+
+    // The old way: credentials in the query string.
+    const query = new URLSearchParams({ playerId: session.playerId, secret: session.seatToken })
+    const byQuery = await readState(new Request(`http://x/api/rooms/${code}?${query}`), params(code))
+    expect(byQuery.status).toBe(401)
+    expect(((await byQuery.json()) as { error: { code: string } }).error.code).toBe('TOKEN_INVALID')
+
+    const byBody = await sendAction(
+      post(`http://x/api/rooms/${code}/action`, {
+        type: 'TOGGLE_READY',
+        playerId: session.playerId,
+        playerSecret: session.seatToken,
+      }),
+      params(code),
+    )
+    expect(byBody.status).toBe(401)
+
+    const byHeader = await readState(
+      new Request(`http://x/api/rooms/${code}`, { headers: { authorization: `Bearer ${session.seatToken}` } }),
+      params(code),
+    )
+    expect(byHeader.status).toBe(200)
   })
 
   it('returns structured errors', async () => {

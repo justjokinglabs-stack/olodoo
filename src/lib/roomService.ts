@@ -1,3 +1,4 @@
+import crypto from 'node:crypto'
 import type {
   GameCatalog,
   LinkedGameMode,
@@ -8,7 +9,6 @@ import type {
 import {
   applyRoomAction,
   createPlayerId,
-  createPlayerSecret,
   evaluateRoomTimeouts,
   generateRoomCode,
   projectRoomForPlayer,
@@ -127,21 +127,39 @@ function newSeat(id: string, name: string, index: number, now: number): RoomPlay
   }
 }
 
-export interface Credentials {
-  playerId: string
-  secret: string
+/** 256 random bits, base64url (43 characters). Sent to the phone once; only its hash is stored. */
+export function createSeatToken(): string {
+  return crypto.randomBytes(32).toString('base64url')
 }
 
-function seatFor(room: AuthoritativeRoomData, creds: Credentials | null): string | null {
-  if (!creds?.playerId || !creds.secret) return null
-  return room.playerSecrets[creds.playerId] === creds.secret ? creds.playerId : null
+export function hashToken(token: string): string {
+  return crypto.createHash('sha256').update(token).digest('hex')
 }
 
-function requireSeat(room: AuthoritativeRoomData, creds: Credentials | null): string {
-  const playerId = seatFor(room, creds)
-  if (!playerId) {
-    throw new RoomError(401, 'TOKEN_INVALID', 'This seat is no longer valid. Join the room again.')
-  }
+export function tokenMatches(hash: string, token: string): boolean {
+  const expected = Buffer.from(hash, 'hex')
+  const actual = crypto.createHash('sha256').update(token).digest()
+  return expected.length === actual.length && crypto.timingSafeEqual(expected, actual)
+}
+
+/** Tokens travel only in this header, never in a URL or body (D-011). */
+export function bearerToken(headers: Headers): string | null {
+  const match = /^Bearer ([A-Za-z0-9_-]{1,128})$/i.exec(headers.get('authorization') ?? '')
+  return match ? match[1] : null
+}
+
+const tokenInvalid = () =>
+  new RoomError(401, 'TOKEN_INVALID', 'This seat is no longer valid. Join the room again.')
+
+function seatFor(room: AuthoritativeRoomData, token: string | null): string | null {
+  if (!token) return null
+  // `playerSecrets` holds SHA-256 hashes of seat tokens (the DB field name is kept).
+  return Object.keys(room.playerSecrets).find((id) => tokenMatches(room.playerSecrets[id], token)) ?? null
+}
+
+function requireSeat(room: AuthoritativeRoomData, token: string | null): string {
+  const playerId = seatFor(room, token)
+  if (!playerId) throw tokenInvalid()
   return playerId
 }
 
@@ -158,7 +176,7 @@ export async function hostRoom(
   const playerName = parsePlayerName(input.body.playerName)
   const activeMode = LINKED_MODES.find((m) => m === input.body.activeMode) ?? 'fake_olodo'
   const hostId = createPlayerId()
-  const playerSecret = createPlayerSecret()
+  const seatToken = createSeatToken()
   const room: AuthoritativeRoomData = {
     roomCode: '',
     status: 'lobby',
@@ -168,7 +186,7 @@ export async function hostRoom(
     round: 1,
     version: 1,
     players: [newSeat(hostId, playerName, 0, now)],
-    playerSecrets: { [hostId]: playerSecret },
+    playerSecrets: { [hostId]: hashToken(seatToken) },
     forfeit: null,
     ghostFeed: [],
     modeState: { kind: 'idle' },
@@ -185,7 +203,7 @@ export async function hostRoom(
         console.error('Room sweep failed', err)
       })
       return {
-        session: { roomCode: room.roomCode, playerId: hostId, playerSecret, playerName },
+        session: { roomCode: room.roomCode, playerId: hostId, playerName, seatToken },
         room: projectRoomForPlayer(room, hostId, now),
       }
     }
@@ -197,30 +215,28 @@ export async function joinRoom(
   repo: RoomRepo,
   catalog: GameCatalog,
   now: number,
-  body: Record<string, unknown>,
+  input: { body: Record<string, unknown>; token: string | null },
 ): Promise<SeatResult> {
+  const { body, token } = input
   const playerName = parsePlayerName(body.playerName)
   const roomCode = (typeof body.roomCode === 'string' ? body.roomCode : '')
     .replace(/[^a-zA-Z0-9]/g, '')
     .toUpperCase()
     .slice(0, 6)
   if (roomCode.length < 4) throw invalid('Enter a valid 4-character Room Code.')
-  const creds = {
-    playerId: typeof body.playerId === 'string' ? body.playerId : '',
-    secret: typeof body.playerSecret === 'string' ? body.playerSecret : '',
-  }
 
   return mutateRoom(repo, roomCode, now, (room) => {
-    const existingId = seatFor(room, creds)
-    if (existingId) {
+    // A phone that still holds a valid seat token gets its seat back.
+    const existingId = seatFor(room, token)
+    if (existingId && token) {
       return {
         write: 'none',
         result: {
           session: {
             roomCode: room.roomCode,
             playerId: existingId,
-            playerSecret: creds.secret,
             playerName: room.players.find((p) => p.id === existingId)?.name ?? playerName,
+            seatToken: token,
           },
           room: projectRoomForPlayer(room, existingId, now),
         },
@@ -234,15 +250,15 @@ export async function joinRoom(
     const taken = room.players.some((p) => p.name.toLowerCase() === playerName.toLowerCase())
     const name = taken ? `${playerName} ${room.players.length + 1}` : playerName
     const playerId = createPlayerId()
-    const playerSecret = createPlayerSecret()
-    room.playerSecrets[playerId] = playerSecret
+    const seatToken = createSeatToken()
+    room.playerSecrets[playerId] = hashToken(seatToken)
     room.players.push(newSeat(playerId, name, room.players.length, now))
     room.version += 1
     room.lastActionAt = now
     return {
       write: 'game',
       result: {
-        session: { roomCode: room.roomCode, playerId, playerSecret, playerName: name },
+        session: { roomCode: room.roomCode, playerId, playerName: name, seatToken },
         room: projectRoomForPlayer(room, playerId, now),
       },
     }
@@ -253,13 +269,11 @@ export async function getRoomState(
   repo: RoomRepo,
   catalog: GameCatalog,
   now: number,
-  input: { roomCode: string; credentials: Credentials | null },
+  input: { roomCode: string; token: string | null },
 ): Promise<{ room: ProjectedRoomState }> {
-  if (!input.credentials?.playerId || !input.credentials.secret) {
-    throw new RoomError(401, 'TOKEN_INVALID', 'Missing player session credentials.')
-  }
+  if (!input.token) throw tokenInvalid()
   return mutateRoom(repo, input.roomCode, now, (room) => {
-    const playerId = requireSeat(room, input.credentials)
+    const playerId = requireSeat(room, input.token)
     const seat = room.players.find((p) => p.id === playerId)
     const heartbeat = seat !== undefined && now - seat.lastSeenAt >= PRESENCE_WRITE_MS
     if (heartbeat) seat.lastSeenAt = now
@@ -281,15 +295,12 @@ export async function applyAction(
   repo: RoomRepo,
   catalog: GameCatalog,
   now: number,
-  input: { roomCode: string; body: Record<string, unknown> },
+  input: { roomCode: string; token: string | null; body: Record<string, unknown> },
 ): Promise<{ room: ProjectedRoomState }> {
+  if (!input.token) throw tokenInvalid()
   const action = parseAction(input.body)
-  const creds = {
-    playerId: typeof input.body.playerId === 'string' ? input.body.playerId : '',
-    secret: typeof input.body.playerSecret === 'string' ? input.body.playerSecret : '',
-  }
   return mutateRoom(repo, input.roomCode, now, (room) => {
-    const playerId = requireSeat(room, creds)
+    const playerId = requireSeat(room, input.token)
     // Acting counts as being seen, before failover runs.
     const seat = room.players.find((p) => p.id === playerId)
     if (seat) seat.lastSeenAt = now

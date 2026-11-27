@@ -4,12 +4,16 @@ import { evaluateRoomTimeouts } from './roomEngine'
 import { memoryRoomRepo, type RoomRepo } from './roomStore'
 import {
   applyAction,
+  bearerToken,
+  createSeatToken,
   getRoomState,
   getStage,
+  hashToken,
   hostRoom,
   joinRoom,
   RoomBusyError,
   RoomError,
+  tokenMatches,
   type SeatResult,
 } from './roomService'
 
@@ -58,18 +62,16 @@ function countingConflicts(repo: RoomRepo) {
 const host = (repo: RoomRepo, now = T0, playerName = 'Host') =>
   hostRoom(repo, now, { body: { intent: 'host', playerName }, strikeThreshold: 3 })
 
-const join = (repo: RoomRepo, roomCode: string, playerName: string, now = T0) =>
-  joinRoom(repo, catalog, now, { intent: 'join', roomCode, playerName })
+const join = (repo: RoomRepo, roomCode: string, playerName: string, now = T0, token: string | null = null) =>
+  joinRoom(repo, catalog, now, { body: { intent: 'join', roomCode, playerName }, token })
 
-const creds = (seat: SeatResult) => ({
-  playerId: seat.session.playerId,
-  secret: seat.session.playerSecret,
-})
+const creds = (seat: SeatResult) => seat.session.seatToken
 
 const act = (repo: RoomRepo, seat: SeatResult, type: string, now = T0, payload = {}) =>
   applyAction(repo, catalog, now, {
     roomCode: seat.session.roomCode,
-    body: { type, payload, playerId: seat.session.playerId, playerSecret: seat.session.playerSecret },
+    token: seat.session.seatToken,
+    body: { type, payload },
   })
 
 const stored = async (repo: RoomRepo, code: string) => (await repo.findByCode(code))!.room
@@ -147,7 +149,7 @@ describe('compare-and-set room writes (P1.07)', () => {
     const h = await host(base)
     const { repo, counts } = countingConflicts(base)
 
-    await getRoomState(repo, catalog, T0 + 1000, { roomCode: h.session.roomCode, credentials: creds(h) })
+    await getRoomState(repo, catalog, T0 + 1000, { roomCode: h.session.roomCode, token: creds(h) })
     expect(counts.writes).toBe(0)
   })
 
@@ -159,13 +161,72 @@ describe('compare-and-set room writes (P1.07)', () => {
     await expect(join(repo, 'ZZZZ', 'Ada')).rejects.toMatchObject({ status: 404, code: 'ROOM_NOT_FOUND' })
     await expect(join(repo, code, '   ')).rejects.toMatchObject({ status: 400, code: 'INVALID_REQUEST' })
     await expect(
-      getRoomState(repo, catalog, T0, { roomCode: code, credentials: { playerId: h.session.playerId, secret: 'nope' } }),
+      getRoomState(repo, catalog, T0, { roomCode: code, token: 'nope' }),
     ).rejects.toMatchObject({ status: 401, code: 'TOKEN_INVALID' })
     await expect(act(repo, h, 'not an action')).rejects.toMatchObject({ status: 400 })
 
     const rejected = await act(repo, h, 'START_MATCH').catch((e: unknown) => e)
     expect(rejected).toBeInstanceOf(RoomError)
     expect(rejected).toMatchObject({ status: 422, room: { roomCode: code } })
+  })
+})
+
+describe('seat tokens (P1.12)', () => {
+  it('a token is 43 characters, its hash differs from it, and a wrong token is rejected', () => {
+    const token = createSeatToken()
+    expect(token).toMatch(/^[A-Za-z0-9_-]{43}$/)
+    const hash = hashToken(token)
+    expect(hash).toMatch(/^[0-9a-f]{64}$/)
+    expect(hash).not.toBe(token)
+    expect(tokenMatches(hash, token)).toBe(true)
+    expect(tokenMatches(hash, createSeatToken())).toBe(false)
+    expect(tokenMatches(hash, '')).toBe(false)
+    // An old plaintext secret left in a live room never matches.
+    expect(tokenMatches('a1b2c3d4e5f6a1b2c3d4e5f6', 'a1b2c3d4e5f6a1b2c3d4e5f6')).toBe(false)
+  })
+
+  it('reads the token only from an Authorization: Bearer header', () => {
+    expect(bearerToken(new Headers({ authorization: 'Bearer abc_DEF-1' }))).toBe('abc_DEF-1')
+    expect(bearerToken(new Headers({ authorization: 'Basic abc' }))).toBeNull()
+    expect(bearerToken(new Headers())).toBeNull()
+  })
+
+  it('stores only hashes; the token goes out once; bots get none', async () => {
+    const repo = memoryRoomRepo()
+    const h = await host(repo)
+    const p2 = await join(repo, h.session.roomCode, 'Ada')
+    await act(repo, h, 'ADD_DEMO_BOT')
+
+    const room = await stored(repo, h.session.roomCode)
+    expect(room.players).toHaveLength(3)
+    expect(room.playerSecrets).toEqual({
+      [h.session.playerId]: hashToken(h.session.seatToken),
+      [p2.session.playerId]: hashToken(p2.session.seatToken),
+    })
+    expect(JSON.stringify(room)).not.toContain(h.session.seatToken)
+    expect(h.session).not.toHaveProperty('playerSecret')
+  })
+
+  it('finds the seat from the token alone, and rejects a missing or wrong one', async () => {
+    const repo = memoryRoomRepo()
+    const h = await host(repo)
+    const p2 = await join(repo, h.session.roomCode, 'Ada')
+    const read = (token: string | null) =>
+      getRoomState(repo, catalog, T0, { roomCode: h.session.roomCode, token })
+
+    expect((await read(p2.session.seatToken)).room.myPlayerId).toBe(p2.session.playerId)
+    await expect(read(null)).rejects.toMatchObject({ status: 401, code: 'TOKEN_INVALID' })
+    await expect(read(createSeatToken())).rejects.toMatchObject({ status: 401, code: 'TOKEN_INVALID' })
+  })
+
+  it('a join with a valid token gets the same seat back', async () => {
+    const repo = memoryRoomRepo()
+    const h = await host(repo)
+    const p2 = await join(repo, h.session.roomCode, 'Ada')
+
+    const again = await join(repo, h.session.roomCode, 'Ada', T0, p2.session.seatToken)
+    expect(again.session.playerId).toBe(p2.session.playerId)
+    expect((await stored(repo, h.session.roomCode)).players).toHaveLength(2)
   })
 })
 
@@ -215,7 +276,7 @@ describe('timeouts catch up and idle rooms expire (P1.15)', () => {
     const h = await host(repo)
     const p2 = await join(repo, h.session.roomCode, 'Ada')
     const read = (seat: SeatResult, now: number) =>
-      getRoomState(repo, catalog, now, { roomCode: seat.session.roomCode, credentials: creds(seat) })
+      getRoomState(repo, catalog, now, { roomCode: seat.session.roomCode, token: creds(seat) })
 
     await read(h, T0 + 20 * MIN)
     await read(p2, T0 + 29 * MIN)
@@ -229,7 +290,7 @@ describe('timeouts catch up and idle rooms expire (P1.15)', () => {
   it('a game idle for 19 min is still live; at 21 min it is gone', async () => {
     const { repo, h } = await startedRoom('fib_flame')
     const read = (now: number) =>
-      getRoomState(repo, catalog, now, { roomCode: h.session.roomCode, credentials: creds(h) })
+      getRoomState(repo, catalog, now, { roomCode: h.session.roomCode, token: creds(h) })
 
     expect((await read(T0 + 19 * MIN)).room.roomCode).toBe(h.session.roomCode)
     await expect(read(T0 + 21 * MIN)).rejects.toMatchObject({ status: 410, code: 'ROOM_EXPIRED' })
@@ -253,7 +314,7 @@ describe('timeouts catch up and idle rooms expire (P1.15)', () => {
 
 describe('heartbeat keeps the host (P1.02)', () => {
   const poll = (repo: RoomRepo, seat: SeatResult, now: number) =>
-    getRoomState(repo, catalog, now, { roomCode: seat.session.roomCode, credentials: creds(seat) })
+    getRoomState(repo, catalog, now, { roomCode: seat.session.roomCode, token: creds(seat) })
   const hostOf = async (repo: RoomRepo, code: string) => (await stored(repo, code)).hostPlayerId
 
   it('a host polling every 3 s for 120 s stays host while another player is active', async () => {
@@ -320,7 +381,7 @@ describe('heartbeat keeps the host (P1.02)', () => {
 
     const { room } = await getRoomState(alwaysConflicts, catalog, T0 + 6000, {
       roomCode: h.session.roomCode,
-      credentials: creds(h),
+      token: creds(h),
     })
     expect(attempts).toBe(1)
     expect(room.roomCode).toBe(h.session.roomCode)

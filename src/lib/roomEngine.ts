@@ -46,10 +46,6 @@ export function createPlayerId(): string {
   return `p_${crypto.randomBytes(5).toString('hex')}`
 }
 
-export function createPlayerSecret(): string {
-  return crypto.randomBytes(12).toString('hex')
-}
-
 export interface ServerFakeOlodoState {
   kind: 'fake_olodo'
   phase: 'clue_circle' | 'voting' | 'last_stand' | 'reveal'
@@ -1067,7 +1063,6 @@ export function applyRoomAction(
       const nextName =
         botNames.find((n) => !used.has(n.toLowerCase())) ?? `Friend ${room.players.length + 1}`
       const newId = createPlayerId()
-      room.playerSecrets[newId] = createPlayerSecret()
       room.players.push({
         id: newId,
         name: nextName,

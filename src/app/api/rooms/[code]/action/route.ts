@@ -1,4 +1,4 @@
-import { applyAction, readJsonBody, respond } from '@/lib/roomService'
+import { applyAction, bearerToken, readJsonBody, respond } from '@/lib/roomService'
 import { roomContext } from '../../roomContext'
 
 export async function POST(
@@ -9,6 +9,10 @@ export async function POST(
   return respond(async () => {
     const body = await readJsonBody(request)
     const { repo, catalog, now } = await roomContext()
-    return applyAction(repo, catalog, now, { roomCode: code.toUpperCase(), body })
+    return applyAction(repo, catalog, now, {
+      roomCode: code.toUpperCase(),
+      token: bearerToken(request.headers),
+      body,
+    })
   })
 }

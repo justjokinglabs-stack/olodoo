@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server'
 import { listRecentActiveRooms } from '@/lib/catalog'
-import { hostRoom, joinRoom, readJsonBody, respond, RoomError } from '@/lib/roomService'
+import { bearerToken, hostRoom, joinRoom, readJsonBody, respond, RoomError } from '@/lib/roomService'
 import { roomContext } from './roomContext'
 
 export async function GET() {
@@ -12,7 +12,9 @@ export async function POST(request: Request) {
   return respond(async () => {
     const body = await readJsonBody(request)
     const { repo, catalog, now } = await roomContext()
-    if (body.intent === 'join') return joinRoom(repo, catalog, now, body)
+    if (body.intent === 'join') {
+      return joinRoom(repo, catalog, now, { body, token: bearerToken(request.headers) })
+    }
     if (body.intent !== 'host') {
       throw new RoomError(400, 'INVALID_REQUEST', 'intent must be "host" or "join".')
     }

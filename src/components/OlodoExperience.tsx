@@ -90,21 +90,20 @@ export function OlodoExperience({ catalog }: { catalog: GameCatalog }) {
       if (autoStartMatch) {
         await fetch(`/api/rooms/${encodeURIComponent(roomCode)}/action`, {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            playerId: hostData.session.playerId,
-            playerSecret: hostData.session.playerSecret,
-            type: 'START_MATCH',
-          }),
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${hostData.session.seatToken}`,
+          },
+          body: JSON.stringify({ type: 'START_MATCH' }),
         })
       }
 
       // 4. Fetch fresh role-redacted state for every phone slot
       for (const item of joinedSessions) {
-        const stateRes = await fetch(
-          `/api/rooms/${encodeURIComponent(roomCode)}?playerId=${encodeURIComponent(item.session.playerId)}&secret=${encodeURIComponent(item.session.playerSecret)}`,
-          { cache: 'no-store' },
-        )
+        const stateRes = await fetch(`/api/rooms/${encodeURIComponent(roomCode)}`, {
+          cache: 'no-store',
+          headers: { Authorization: `Bearer ${item.session.seatToken}` },
+        })
         const stateData = (await stateRes.json()) as { room?: ProjectedRoomState }
         nextCommands[item.idx] = {
           nonce,

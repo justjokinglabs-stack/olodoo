@@ -269,6 +269,10 @@ export interface ProjectedRoomState {
   forfeit: ForfeitPayload | null
   ghostFeed: GhostFeedItem[]
   modeState: ProjectedModeState
+  /** The host closed the lobby to new joins. */
+  locked: boolean
+  /** TV screens attached (ids only, for the host's Remove buttons); empty for everyone else. */
+  viewers: Array<{ id: string; addedAt: number }>
 }
 
 export interface RoomSessionCredentials {

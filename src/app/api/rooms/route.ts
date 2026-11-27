@@ -1,13 +1,6 @@
-import { NextResponse } from 'next/server'
 import { clampStrikeThreshold } from '@/lib/gameLimits'
-import { listRecentActiveRooms } from '@/lib/studioData'
 import { bearerToken, hostRoom, joinRoom, readJsonBody, respond, RoomError } from '@/lib/roomService'
 import { roomContext } from './roomContext'
-
-export async function GET() {
-  const rooms = await listRecentActiveRooms()
-  return NextResponse.json({ rooms })
-}
 
 export async function POST(request: Request) {
   return respond(async () => {

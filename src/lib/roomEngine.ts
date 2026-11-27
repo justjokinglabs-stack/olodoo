@@ -183,6 +183,10 @@ export interface AuthoritativeRoomData {
   lastActionAt?: number
   /** Per seat, the clientActionIds of its last 32 accepted actions, for replaying retries. */
   recentActions?: Record<string, string[]>
+  /** TV screens (max 2); only the token hash is stored. */
+  viewers?: Array<{ id: string; tokenHash: string; addedAt: number }>
+  /** Host closed the lobby to new joins. */
+  locked?: boolean
 }
 
 function survivingPlayers(players: RoomPlayer[]): RoomPlayer[] {
@@ -1089,6 +1093,8 @@ const ACTION_RULES: Record<string, ActionRule> = {
   START_MATCH: { who: 'host', status: ['lobby', 'victory'] },
   TOGGLE_READY: { status: ['lobby'] },
   REMOVE_PLAYER: { who: 'host' },
+  REMOVE_VIEWER: { who: 'host' },
+  TOGGLE_ROOM_LOCK: { who: 'host', status: ['lobby'] },
   SKIP_AFK_PHASE: { who: 'host', status: ['playing'] },
   RETURN_TO_LOBBY: { who: 'host', status: ['playing', 'forfeit', 'victory'] },
   CONFIRM_ROUND_OUTCOME: { who: 'host', status: ['playing'] },
@@ -1221,6 +1227,21 @@ export function applyRoomAction(
       room.players = room.players.filter((p) => p.id !== targetId)
       delete room.playerSecrets[targetId]
       pushGhostEvent(room, actor.name, `REMOVED AFK SEAT: ${removed.name.toUpperCase()}`, now)
+      room.version += 1
+      return {}
+    }
+
+    case 'REMOVE_VIEWER': {
+      const viewerId = String(payload.viewerId ?? '')
+      const before = room.viewers?.length ?? 0
+      room.viewers = (room.viewers ?? []).filter((v) => v.id !== viewerId)
+      if (room.viewers.length === before) return reject('INVALID_TARGET', 'That TV screen already left.')
+      room.version += 1
+      return {}
+    }
+
+    case 'TOGGLE_ROOM_LOCK': {
+      room.locked = !room.locked
       room.version += 1
       return {}
     }
@@ -1777,6 +1798,9 @@ export function projectRoomForPlayer(
     forfeit: room.forfeit,
     ghostFeed: room.ghostFeed ?? [],
     modeState: projectedMode,
+    locked: room.locked === true,
+    viewers:
+      playerId === room.hostPlayerId ? (room.viewers ?? []).map((v) => ({ id: v.id, addedAt: v.addedAt })) : [],
   }
 }
 
@@ -1839,6 +1863,8 @@ export function hydrateRoomDoc(doc: Record<string, unknown>): AuthoritativeRoomD
       modeObj.__recentActions && typeof modeObj.__recentActions === 'object'
         ? (modeObj.__recentActions as Record<string, string[]>)
         : undefined,
+    viewers: Array.isArray(modeObj.__viewers) ? (modeObj.__viewers as AuthoritativeRoomData['viewers']) : undefined,
+    locked: modeObj.__locked === true ? true : undefined,
   }
 }
 
@@ -1860,6 +1886,8 @@ export function serializeRoomForDb(room: AuthoritativeRoomData, now = Date.now()
       __deck: room.deck,
       __lastActionAt: room.lastActionAt,
       __recentActions: room.recentActions,
+      __viewers: room.viewers,
+      __locked: room.locked,
     },
     lastActivityAt: new Date(now).toISOString(),
   }

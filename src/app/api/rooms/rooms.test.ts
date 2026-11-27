@@ -9,11 +9,12 @@ const ctx = vi.hoisted(() => ({
   catalog: null as unknown as GameCatalog,
 }))
 vi.mock('@/app/api/rooms/roomContext', () => ({ roomContext: async () => ({ ...ctx }) }))
-vi.mock('@/lib/studioData', () => ({ listRecentActiveRooms: async () => [] }))
 
 const { POST: createOrJoin } = await import('./route')
 const { GET: readState } = await import('./[code]/route')
 const { POST: sendAction } = await import('./[code]/action/route')
+const viewers = await import('./[code]/viewers/route')
+const roomsRoute = await import('./route')
 const { GET: readStage } = await import('./[code]/stage/route')
 
 const params = (code: string) => ({ params: Promise.resolve({ code }) })
@@ -72,7 +73,14 @@ describe('room routes', () => {
     )
     expect(acted.status).toBe(200)
 
-    const stage = await readStage(new Request(`http://x/api/rooms/${code}/stage`), params(code))
+    const noToken = await readStage(new Request(`http://x/api/rooms/${code}/stage`), params(code))
+    expect(noToken.status).toBe(401)
+    const minted = await viewers.POST(post(`http://x/api/rooms/${code}/viewers`, {}), params(code))
+    const { viewerToken } = (await minted.json()) as { viewerToken: string }
+    const stage = await readStage(
+      new Request(`http://x/api/rooms/${code}/stage`, { headers: { authorization: `Bearer ${viewerToken}` } }),
+      params(code),
+    )
     expect(((await stage.json()) as { room: { status: string } }).room.status).toBe('playing')
   })
 
@@ -114,8 +122,14 @@ describe('room routes', () => {
       error: { code: 'INVALID_REQUEST', message: 'Invalid JSON body.', retryable: false },
     })
 
-    const missing = await readStage(new Request('http://x/api/rooms/ZZZZ/stage'), params('ZZZZ'))
+    const missing = await viewers.POST(post('http://x/api/rooms/ZZZZ/viewers', {}), params('ZZZZ'))
     expect(missing.status).toBe(404)
     expect(((await missing.json()) as { error: { code: string } }).error.code).toBe('ROOM_NOT_FOUND')
+  })
+})
+
+describe('P1.08 routes', () => {
+  it('GET /api/rooms is not exported', () => {
+    expect('GET' in roomsRoute).toBe(false)
   })
 })

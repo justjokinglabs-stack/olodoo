@@ -1,0 +1,191 @@
+# Olodo Uprising — Checklist
+
+> What is done and what is missing, using the task IDs in [PLAN.md](PLAN.md). The rules for claiming, updating and handing off are in [AGENT_RULES.md](AGENT_RULES.md) §2, §3, §11 and §12.
+> Other docs: [ARCHITECTURE.md](ARCHITECTURE.md), [DECISIONS.md](DECISIONS.md), [ACCOUNTS.md](ACCOUNTS.md).
+
+## Legend
+
+- `- [x]` done, and every acceptance line in PLAN.md is verified, with the evidence in the Session log.
+- `- [ ]` not done.
+- ` — IN PROGRESS (<agent>, YYYY-MM-DD)` is appended when a task is claimed, for example ` — IN PROGRESS (Claude Code (Opus 5.5), 2026-11-27)`.
+- ` — BLOCKED: <reason>` is appended when a task cannot go on, for example ` — BLOCKED: needs the Figma preview check in P1.21`.
+- `· needs user` repeats PLAN.md's **Needs user: yes**. Agents skip these tasks; the user acts, or tells an agent to.
+- Change only the mark and the suffix. Never edit a task's ID or title here; PLAN.md owns them.
+
+## Current status
+
+- **Last updated:** 2026-11-27, by: Claude Code (Opus 5.5)
+- **Current phase:** Phase 1, "Fix the launch blockers (on Figma Make)". Phase 0's code work is done. Its three open items (P0.06–P0.08) are the user's, and they do not block phase 1 code tasks.
+- **Last completed task:** P0.05, roadmap and architecture docs (2026-11-27). The last code task was P0.04, commit `86de750`, whose first CI run (45888054445) passed.
+- **Next task(s):**
+  - For agents, take **P1.03** first. Lowest-numbered and unblocked: P1.01 waits on P1.05, and P1.02 waits on P1.07.
+  - After that, these have no unmet dependencies: P1.04, P1.05, P1.06, P1.07, P1.09, P1.11, P1.17.
+  - For the user: P0.07 first.
+- **Waiting on the user:**
+  1. **P0.07: export the content out of Figma's database. Urgent: it is the only copy, with no backup.** Done from inside Figma Make by the account owner.
+  2. P0.08: decide the hosting move, D-007 (Vercel + Neon + Vercel Blob at the start of phase 2). It is recommended, and pending.
+  3. P0.06: review the agent doc set, and give the OK to push it.
+  4. Say how code moves from this repo into the Figma Make file. P1.21 needs it, and no doc records it yet.
+  5. P1.19: test what a view-only Figma collaborator can do in `/admin`. This can be done now.
+  6. Decisions that are better answered early:
+     - P2.24: open game rules, such as Word Chain dictionary versus honour system, and the meaning of the unused timers;
+     - P3.01: markets, languages, and whether bots are a launch feature;
+     - P4.01: business model.
+  7. Later: P1.13 (parallel-write proof on the Figma preview), P1.20 (confirm the schema range change), P1.21 (publish plus a 3-phone test).
+- **Known risks:**
+  - Until P0.07 is done, Figma's beta database holds the only copy of the content, with no backup.
+  - Whether Figma's conditional `updateOne` is atomic is unproven (P1.13). If it is not, concurrent writes can still be lost until rooms move to Postgres (P2.10).
+  - Nothing runs end to end outside Figma Make before the hosting move. Phase 1 runtime behaviour is checked only on the Figma preview (P1.21), so bugs surface late.
+  - `docs/` is untracked (`git status` shows `?? docs/` on 2026-11-27). A `git clean` or a lost machine would lose it, until P0.06 commits it.
+  - Payload 4 is in beta: `4.0.0-beta.11` is pinned and beta.12 exists. `payload` and every `@payloadcms/*` package must move together (D-008).
+  - Once seed files with secret answers are committed (P0.07), the repo must stay private.
+  - `.gitattributes` sends images, fonts and archives through Git LFS. No LFS files are tracked yet, but the PWA and app icons will be (P2.18, P4.05), so Vercel and GitHub Actions need LFS turned on.
+  - The `shortcut:` comment in `.github/workflows/ci.yml` says the build step arrives "after the hosting move (phase 3)". The plan adds it in P2.08, in phase 2.
+  - Apple guideline 4.2 ("website wrapper") could lead to rejection in phase 4. Nigerian carriers put many users behind one IP (CGNAT), which makes IP-based rate limits risky (P3.03).
+- **How to verify the repo is healthy:**
+  - Run `pnpm typecheck` and `pnpm test`. This machine's global Node is 22, so run them through Volta:
+    - `volta run --node 24.22.3 npx -y pnpm@10.34.3 typecheck`
+    - `volta run --node 24.22.3 npx -y pnpm@10.34.3 test`
+  - Expected on 2026-11-27: `Tests  13 passed | 7 expected fail (20)`. The expected-fail count drops as phase 1 flips each `it.fails` to `it`; at the end of phase 1 it is 0.
+  - CI (`.github/workflows/ci.yml`) runs the same two checks on every push.
+  - Do not run `pnpm dev` or `pnpm build` outside Figma Make before the hosting move (AGENT_RULES.md §6.6).
+
+## Session log
+
+Newest first. Use the template in AGENT_RULES.md §3.
+
+### 2026-11-26/27 — Claude Code (Opus 5.5) — P0.01–P0.05, P0.06 started
+- **Changed:**
+  - Initialised git with LF endings (`.gitattributes`: `* text=auto eol=lf`) and executable `.figma/make` scripts. The baseline commit is authored as anesumupesa@gmail.com.
+  - Phase 0:
+    - a Vitest suite for `src/lib/roomEngine.ts` (13 passing tests, plus 7 `it.fails` tests reproducing known blockers);
+    - `pnpm typecheck` (`next typegen && tsc --noEmit`) and `pnpm test`;
+    - removed `ignoreBuildErrors`;
+    - GitHub Actions CI (frozen-lockfile install, typecheck, tests). There is no build step, because the build needs Figma platform env vars.
+  - Pushed to `origin` (`github.com/Mupesa/Olodo`). The repo was made private on 2026-11-27.
+  - Wrote the production roadmap (a Claude Doc, now a read-only mirror) and `docs/ARCHITECTURE.md`, from three design reviews.
+  - 2026-11-27: three parallel agents are writing the agent doc set. This one wrote `docs/PLAN.md` (85 tasks: P0 8, P1 21, P2 25, P3 13, P4 13, Scale 5) and this checklist. The others write DECISIONS, ACCOUNTS, AGENT_RULES, README and the agent entry points.
+- **Commits:** `716b119` "Baseline: Olodo Uprising as exported from Figma Make"; `86de750` "Phase 0: engine tests, enforced typecheck, CI workflow". The doc set is not committed.
+- **Verified:**
+  - 2026-11-27, `vitest run` under Node 24.22.3 (Volta) printed `Tests  13 passed | 7 expected fail (20)`.
+  - `git rev-parse --short origin/main` printed `86de750`.
+  - `git ls-files -s .figma/make` shows `100755` on all seven scripts.
+  - `grep ignoreBuildErrors next.config.ts` finds nothing.
+  - CI run 45888054445 passed (verified 2026-11-27 by Claude Code via `gh run watch` using the Mupesa account; the machine's default gh account cannot see the private repo — use `GH_TOKEN=$(gh auth token --user Mupesa)`).
+- **Half-done:**
+  - P0.06: the docs are written but neither reviewed nor committed.
+  - Uncommitted files: `docs/` (all of it), plus `README.md`, `AGENTS.md` and `.agents/rules/` from the parallel agents.
+- **Next:**
+  - User: P0.07 (urgent), P0.08, then the P0.06 review.
+  - Agents: P1.03.
+
+## Phase 0 — Foundation (5/8)
+
+- [x] P0.01 — Git repo, LF line endings, private remote (`716b119`; private since 2026-11-27)
+- [x] P0.02 — Pin the toolchain (`.mise.toml` and `ci.yml`: Node 24.22.3, pnpm 10.34.3)
+- [x] P0.03 — Engine tests, including known-bug tests (`86de750`)
+- [x] P0.04 — Typecheck in the build and CI (`86de750`; CI run 45888054445)
+- [x] P0.05 — Roadmap and architecture docs (written 2026-11-27; committed with P0.06)
+- [ ] P0.06 — Agent doc set · needs user — IN PROGRESS (Claude Code agents, 2026-11-27)
+- [ ] P0.07 — Export content out of Figma's database · needs user
+- [ ] P0.08 — Decide the hosting move (D-007) · needs user
+
+## Phase 1 — Fix the launch blockers (on Figma Make) (0/21)
+
+- [ ] P1.01 — Blocker 1: secret answers and audit logs stay on the server
+- [ ] P1.02 — Blocker 2: save the heartbeat so the host stays host
+- [ ] P1.03 — Blocker 3: random Fib & Flame option IDs
+- [ ] P1.04 — Blocker 4: one strike-threshold limit in code
+- [ ] P1.05 — Blocker 5: Ops Studio behind login at `/studio`
+- [ ] P1.06 — Blocker 6: strikes apply once per outcome
+- [ ] P1.07 — Blocker 7: compare-and-set room writes
+- [ ] P1.08 — Blocker 8: no public room list; TV viewer tokens; lobby-only joins
+- [ ] P1.09 — Blocker 9: eliminated players cannot act
+- [ ] P1.10 — Blocker 10: who may act, and when
+- [ ] P1.11 — Blocker 11: a shuffled content deck per room
+- [ ] P1.12 — Blocker 12: seat tokens in the Authorization header, hashed
+- [ ] P1.13 — Prove Figma's conditional update is atomic · needs user
+- [ ] P1.14 — Retry-safe actions with `clientActionId`
+- [ ] P1.15 — Room lifecycle: catch up all due timeouts, expire idle rooms
+- [ ] P1.16 — Bots play fair
+- [ ] P1.17 — Copy and studio numbers tell the truth
+- [ ] P1.18 — Unused settings are marked; the catalog is not capped at 100
+- [ ] P1.19 — Check what Figma view-only users can do in `/admin` · needs user
+- [ ] P1.20 — Align the strike-threshold schema limits · needs user
+- [ ] P1.21 — Phase 1 release on Figma Make, with a 3-phone smoke test · needs user
+
+Known-bug tests still marked `it.fails` in `src/lib/roomEngine.test.ts`: 7 of 7. Their fixes are P1.03, P1.06 (two tests), P1.09 and P1.10 (three tests).
+
+## Phase 2 — Move to Vercel + Neon, then build the real web product (0/25)
+
+- [ ] P2.01 — Create the hosting accounts · needs user
+- [ ] P2.02 — Payload on Postgres and Vercel Blob
+- [ ] P2.03 — Local development on Docker Postgres, migrations in the build
+- [ ] P2.04 — Remove Figma-only code and rules
+- [ ] P2.05 — Versions and drafts on content
+- [ ] P2.06 — Idempotent seed script
+- [ ] P2.07 — Vercel project, environments and preview databases · needs user
+- [ ] P2.08 — CI builds and checks migrations
+- [ ] P2.09 — Admin login, roles and a tamper-proof audit log
+- [ ] P2.10 — Rooms move to a `live_rooms` table
+- [ ] P2.11 — Cut over from Figma Make to Vercel · needs user
+- [ ] P2.12 — Folder boundaries: shared, server, client
+- [ ] P2.13 — Engine refactor: injected randomness and clock, versioned state
+- [ ] P2.14 — `/api/v1` contract with zod schemas and stable errors
+- [ ] P2.15 — Cheap polling: 304 replies and timed bomb urgency
+- [ ] P2.16 — `useRoom` hook, platform layer, saved seats
+- [ ] P2.17 — Real routes and `/join/[code]` links
+- [ ] P2.18 — Full-screen phone layout on Tailwind tokens, installable PWA
+- [ ] P2.19 — Accessibility pass
+- [ ] P2.20 — Pass & Play as a pure reducer
+- [ ] P2.21 — Finish the Classic Deck
+- [ ] P2.22 — Content editing in the Payload admin
+- [ ] P2.23 — `/studio` keeps live operations, with real numbers
+- [ ] P2.24 — Decide the open game rules · needs user
+- [ ] P2.25 — Word Chain validation as decided
+
+## Phase 3 — Harden, then launch publicly on the web (0/13)
+
+- [ ] P3.01 — Decide the launch scope: markets, languages, bots · needs user
+- [ ] P3.02 — Create the launch-operations accounts · needs user
+- [ ] P3.03 — Abuse protection: rate limits, BotID, bots per P3.01
+- [ ] P3.04 — Content Security Policy and security headers
+- [ ] P3.05 — Sentry, health check and alerts
+- [ ] P3.06 — Scheduled cleanup, backups and a restore drill
+- [ ] P3.07 — A real profanity filter
+- [ ] P3.08 — Playwright smoke test on every preview, gated rollout
+- [ ] P3.09 — 100-room load test and a cost check · needs user
+- [ ] P3.10 — Host failover on real Nigerian mobile networks · needs user
+- [ ] P3.11 — Privacy policy, terms and analytics · needs user
+- [ ] P3.12 — Re-check Payload 4 stable before launch · needs user
+- [ ] P3.13 — Public web launch · needs user
+
+## Phase 4 — Android and iOS apps (0/13)
+
+- [ ] P4.01 — Decide the business model · needs user
+- [ ] P4.02 — Developer accounts and app identity · needs user
+- [ ] P4.03 — Vite build of the player screens in `mobile/`
+- [ ] P4.04 — API ready for the apps
+- [ ] P4.05 — Capacitor 8 shells for iOS and Android
+- [ ] P4.06 — Native platform layer and in-app QR scanner
+- [ ] P4.07 — Universal links and Android app links
+- [ ] P4.08 — Offline Pass & Play catalog
+- [ ] P4.09 — Bot protection inside the apps
+- [ ] P4.10 — Release pipeline to TestFlight and Play internal testing · needs user
+- [ ] P4.11 — Store listings, age ratings and privacy labels · needs user
+- [ ] P4.12 — Closed testing on TestFlight and Google Play · needs user
+- [ ] P4.13 — Store submission and release · needs user
+
+## Scale step — WebSockets when load demands it (0/5)
+
+- [ ] S.01 — Watch the scale triggers
+- [ ] S.02 — Upstash Redis and WebSocket tickets · needs user
+- [ ] S.03 — Push each seat its own view
+- [ ] S.04 — WebSocket transport in `useRoom`, with polling fallback
+- [ ] S.05 — Five-character room codes
+
+## Not in the plan yet
+
+Work found after 2026-11-27 goes here first, then into PLAN.md with the next free ID in its phase (AGENT_RULES.md §3.3). Use one line each: date, who found it, what it is, the file or area, and the proposed phase.
+
+_None yet._

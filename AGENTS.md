@@ -1,3 +1,20 @@
+# Start here (every agent, every session)
+
+Claude Code and Google Antigravity take turns on this repo, and either must be able to pick up exactly where the other stopped.
+
+1. Read and follow [docs/AGENT_RULES.md](docs/AGENT_RULES.md) before any other work. It sets the reading order, how to claim a task, the git rules and the mandatory handoff.
+2. Find the current status and where the last agent stopped: `## Current status` and the latest `## Session log` entry in [docs/CHECKLIST.md](docs/CHECKLIST.md).
+3. Run `git status` and `git log -5`. Check for uncommitted work from a previous agent before touching anything.
+4. Never push without the user's explicit OK.
+
+The Figma Make guidance below the line ("figma-make-app") still applies until the hosting move (decision D-007 in [docs/DECISIONS.md](docs/DECISIONS.md)). It wins on Payload, Figma and deploy matters; docs/AGENT_RULES.md wins on process.
+
+How the rules load: Claude Code imports them through the line below; Antigravity includes them through `.agents/rules/agent-rules.md`.
+
+@docs/AGENT_RULES.md
+
+---
+
 # figma-make-app
 
 React + Next.js + Payload + Tailwind CSS project running inside Figma Make.

@@ -92,24 +92,24 @@ Newest first. Use the template in AGENT_RULES.md §3.
 
 ## Phase 1 — Fix the launch blockers (on Figma Make) (0/21)
 
-- [ ] P1.01 — Blocker 1: secret answers and audit logs stay on the server
-- [ ] P1.02 — Blocker 2: save the heartbeat so the host stays host
-- [ ] P1.03 — Blocker 3: random Fib & Flame option IDs
-- [ ] P1.04 — Blocker 4: one strike-threshold limit in code
-- [ ] P1.05 — Blocker 5: Ops Studio behind login at `/studio`
-- [ ] P1.06 — Blocker 6: strikes apply once per outcome
-- [ ] P1.07 — Blocker 7: compare-and-set room writes
+- [ ] P1.01 — Blocker 1: secret answers and audit logs stay on the server — IN PROGRESS (Claude Code agent: data-studio, 2026-11-27)
+- [ ] P1.02 — Blocker 2: save the heartbeat so the host stays host — IN PROGRESS (Claude Code agent: room-service, 2026-11-27)
+- [ ] P1.03 — Blocker 3: random Fib & Flame option IDs — IN PROGRESS (Claude Code agent: engine-rules, 2026-11-27)
+- [ ] P1.04 — Blocker 4: one strike-threshold limit in code — IN PROGRESS (Claude Code agent: data-studio, 2026-11-27)
+- [ ] P1.05 — Blocker 5: Ops Studio behind login at `/studio` — IN PROGRESS (Claude Code agent: data-studio, 2026-11-27)
+- [ ] P1.06 — Blocker 6: strikes apply once per outcome — IN PROGRESS (Claude Code agent: engine-rules, 2026-11-27)
+- [ ] P1.07 — Blocker 7: compare-and-set room writes — IN PROGRESS (Claude Code agent: room-service, 2026-11-27)
 - [ ] P1.08 — Blocker 8: no public room list; TV viewer tokens; lobby-only joins
-- [ ] P1.09 — Blocker 9: eliminated players cannot act
-- [ ] P1.10 — Blocker 10: who may act, and when
-- [ ] P1.11 — Blocker 11: a shuffled content deck per room
-- [ ] P1.12 — Blocker 12: seat tokens in the Authorization header, hashed
+- [ ] P1.09 — Blocker 9: eliminated players cannot act — IN PROGRESS (Claude Code agent: engine-rules, 2026-11-27)
+- [ ] P1.10 — Blocker 10: who may act, and when — IN PROGRESS (Claude Code agent: engine-rules, 2026-11-27)
+- [ ] P1.11 — Blocker 11: a shuffled content deck per room — IN PROGRESS (Claude Code agent: engine-rules, 2026-11-27)
+- [ ] P1.12 — Blocker 12: seat tokens in the Authorization header, hashed — IN PROGRESS (Claude Code agent: room-service, 2026-11-27)
 - [ ] P1.13 — Prove Figma's conditional update is atomic · needs user
-- [ ] P1.14 — Retry-safe actions with `clientActionId`
-- [ ] P1.15 — Room lifecycle: catch up all due timeouts, expire idle rooms
+- [ ] P1.14 — Retry-safe actions with `clientActionId` — IN PROGRESS (Claude Code agent: room-service, 2026-11-27)
+- [ ] P1.15 — Room lifecycle: catch up all due timeouts, expire idle rooms — IN PROGRESS (Claude Code agent: room-service, 2026-11-27)
 - [ ] P1.16 — Bots play fair
-- [ ] P1.17 — Copy and studio numbers tell the truth
-- [ ] P1.18 — Unused settings are marked; the catalog is not capped at 100
+- [ ] P1.17 — Copy and studio numbers tell the truth — IN PROGRESS (Claude Code agent: data-studio, 2026-11-27)
+- [ ] P1.18 — Unused settings are marked; the catalog is not capped at 100 — IN PROGRESS (Claude Code agent: data-studio, 2026-11-27)
 - [ ] P1.19 — Check what Figma view-only users can do in `/admin` · needs user
 - [ ] P1.20 — Align the strike-threshold schema limits · needs user
 - [ ] P1.21 — Phase 1 release on Figma Make, with a 3-phone smoke test · needs user

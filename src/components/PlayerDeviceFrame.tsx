@@ -135,6 +135,17 @@ function GameHeader({
   )
 }
 
+// Host moves that advance a phase carry the room version the phone saw (D-012).
+const PHASE_ADVANCING_ACTIONS = new Set([
+  'START_MATCH',
+  'CONFIRM_ROUND_OUTCOME',
+  'SKIP_AFK_PHASE',
+  'RESOLVE_FORFEIT',
+  'RETURN_TO_LOBBY',
+])
+const ACTION_ATTEMPTS = 3
+const pause = (ms: number) => new Promise((resolve) => window.setTimeout(resolve, ms))
+
 export interface ExternalJoinCommand {
   nonce: number
   roomCode: string
@@ -203,10 +214,20 @@ export function PlayerDeviceFrame({
 
   const fetchLatestRoom = useCallback(async (creds: RoomSessionCredentials) => {
     try {
-      const res = await fetch(
-        `/api/rooms/${encodeURIComponent(creds.roomCode)}?playerId=${encodeURIComponent(creds.playerId)}&secret=${encodeURIComponent(creds.playerSecret)}`,
-        { cache: 'no-store' },
-      )
+      const res = await fetch(`/api/rooms/${encodeURIComponent(creds.roomCode)}`, {
+        cache: 'no-store',
+        headers: { Authorization: `Bearer ${creds.seatToken}` },
+      })
+      if (res.status === 401 || res.status === 404 || res.status === 410) {
+        // The seat or the room is gone for good (410: idle room ended), so drop the saved session.
+        const data = (await res.json().catch(() => ({}))) as { error?: { message?: string } }
+        window.sessionStorage.removeItem(storageKey)
+        setSession(null)
+        setRoomState(null)
+        setPartyError(data.error?.message ?? 'This room has ended.')
+        setScreen('partyHub')
+        return
+      }
       if (!res.ok) return
       const data = (await res.json()) as { room?: ProjectedRoomState }
       if (data.room) {
@@ -215,7 +236,7 @@ export function PlayerDeviceFrame({
     } catch {
       // Transient network hiccup; next poll recovers
     }
-  }, [])
+  }, [storageKey])
 
   // Restore saved party session or URL room deep-link on mount
   useEffect(() => {
@@ -240,7 +261,8 @@ export function PlayerDeviceFrame({
       const saved = window.sessionStorage.getItem(storageKey)
       if (saved && !initialUrlRoomCode) {
         const parsed = JSON.parse(saved) as RoomSessionCredentials
-        if (parsed.roomCode && parsed.playerId && parsed.playerSecret) {
+        // Sessions saved before seat tokens have no seatToken; they no longer work.
+        if (parsed.roomCode && parsed.playerId && parsed.seatToken) {
           setSession(parsed)
           setScreen('partyRoom')
           void fetchLatestRoom(parsed)
@@ -275,12 +297,12 @@ export function PlayerDeviceFrame({
           body: JSON.stringify({ intent: 'host', playerName, activeMode }),
         })
         const data = (await res.json()) as {
-          error?: string
+          error?: { message?: string }
           session?: RoomSessionCredentials
           room?: ProjectedRoomState
         }
         if (!res.ok || !data.session || !data.room) {
-          setPartyError(data.error ?? 'Could not create room.')
+          setPartyError(data.error?.message ?? 'Could not create room.')
           return
         }
         window.sessionStorage.setItem(storageKey, JSON.stringify(data.session))
@@ -308,12 +330,12 @@ export function PlayerDeviceFrame({
           body: JSON.stringify({ intent: 'join', playerName, roomCode }),
         })
         const data = (await res.json()) as {
-          error?: string
+          error?: { message?: string }
           session?: RoomSessionCredentials
           room?: ProjectedRoomState
         }
         if (!res.ok || !data.session || !data.room) {
-          setPartyError(data.error ?? 'Could not join room.')
+          setPartyError(data.error?.message ?? 'Could not join room.')
           return
         }
         window.sessionStorage.setItem(storageKey, JSON.stringify(data.session))
@@ -346,38 +368,62 @@ export function PlayerDeviceFrame({
     }
   }, [externalJoin, storageKey, joinPartyRoom, notifyChannel])
 
+  const roomVersion = roomState?.version
   const dispatchPartyAction = useCallback(
     async (type: string, payload?: Record<string, unknown>) => {
       if (!session) return
       setPartyBusy(true)
       setPartyError(null)
+      // One id per tap, reused on every retry, so the server applies the tap at most once.
+      const body = JSON.stringify({
+        type,
+        payload,
+        clientActionId: crypto.randomUUID(),
+        expectedVersion: PHASE_ADVANCING_ACTIONS.has(type) ? roomVersion : undefined,
+      })
       try {
-        const res = await fetch(`/api/rooms/${encodeURIComponent(session.roomCode)}/action`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            playerId: session.playerId,
-            playerSecret: session.playerSecret,
-            type,
-            payload,
-          }),
-        })
-        const data = (await res.json()) as { error?: string; room?: ProjectedRoomState }
-        if (data.room) {
-          setRoomState(data.room)
+        for (let attempt = 1; ; attempt += 1) {
+          let res: Response
+          try {
+            res = await fetch(`/api/rooms/${encodeURIComponent(session.roomCode)}/action`, {
+              method: 'POST',
+              headers: {
+                'Content-Type': 'application/json',
+                Authorization: `Bearer ${session.seatToken}`,
+              },
+              body,
+            })
+          } catch {
+            if (attempt < ACTION_ATTEMPTS) {
+              await pause(attempt * 400)
+              continue
+            }
+            setPartyError('Connection interrupted. Check your signal and tap again.')
+            return
+          }
+          if (res.status === 503 && attempt < ACTION_ATTEMPTS) {
+            await pause(attempt * 400)
+            continue
+          }
+          const data = (await res.json().catch(() => ({}))) as {
+            error?: { message?: string }
+            room?: ProjectedRoomState
+          }
+          if (data.room) {
+            setRoomState(data.room)
+          }
+          if (!res.ok) {
+            setPartyError(data.error?.message ?? 'That tap did not go through. Try again.')
+          } else {
+            notifyChannel(session.roomCode)
+          }
+          return
         }
-        if (!res.ok && data.error) {
-          setPartyError(data.error)
-        } else {
-          notifyChannel(session.roomCode)
-        }
-      } catch {
-        setPartyError('Connection interrupted — retrying...')
       } finally {
         setPartyBusy(false)
       }
     },
-    [session, notifyChannel],
+    [session, notifyChannel, roomVersion],
   )
 
   const leavePartyRoom = () => {

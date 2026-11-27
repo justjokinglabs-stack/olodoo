@@ -47,10 +47,6 @@ export function createPlayerId(): string {
   return `p_${crypto.randomBytes(5).toString('hex')}`
 }
 
-export function createPlayerSecret(): string {
-  return crypto.randomBytes(12).toString('hex')
-}
-
 export interface ServerFakeOlodoState {
   kind: 'fake_olodo'
   phase: 'clue_circle' | 'voting' | 'last_stand' | 'reveal'
@@ -183,6 +179,10 @@ export interface AuthoritativeRoomData {
   ghostFeed: GhostFeedItem[]
   modeState: ServerModeState
   deck?: RoomDeck
+  /** Last host, join or accepted action (not presence or timers); idle expiry counts from it. */
+  lastActionAt?: number
+  /** Per seat, the clientActionIds of its last 32 accepted actions, for replaying retries. */
+  recentActions?: Record<string, string[]>
 }
 
 function survivingPlayers(players: RoomPlayer[]): RoomPlayer[] {
@@ -927,12 +927,13 @@ export function evaluateRoomTimeouts(
 ): boolean {
   let changed = false
 
-  // Automatic Host Disconnect Failover (>18s stale host promotes active human player)
+  // Host failover (D-018): after 20s without a host heartbeat, promote the human seen most
+  // recently, if seen within 10s.
   const currentHost = room.players.find((p) => p.id === room.hostPlayerId)
-  if (currentHost && !currentHost.isBot && now - currentHost.lastSeenAt > 18000) {
-    const replacement = room.players.find(
-      (p) => p.id !== currentHost.id && !p.isBot && now - p.lastSeenAt <= 12000,
-    )
+  if (currentHost && !currentHost.isBot && now - currentHost.lastSeenAt > 20000) {
+    const replacement = room.players
+      .filter((p) => p.id !== currentHost.id && !p.isBot && now - p.lastSeenAt <= 10000)
+      .sort((a, b) => b.lastSeenAt - a.lastSeenAt)[0]
     if (replacement) {
       room.players = room.players.map((p) => ({
         ...p,
@@ -949,7 +950,17 @@ export function evaluateRoomTimeouts(
     changed = true
   }
 
-  if (room.status !== 'playing') return changed
+  // Lazy timers (D-018): apply every deadline that has passed, capped so a state that keeps
+  // timing out cannot spin.
+  for (let step = 0; step < 10 && stepDueTimeout(room, catalog, now); step += 1) {
+    changed = true
+  }
+  return changed
+}
+
+/** Applies one due timeout. The next phase's deadline counts from the missed one, not `now`. */
+function stepDueTimeout(room: AuthoritativeRoomData, catalog: GameCatalog, now: number): boolean {
+  if (room.status !== 'playing') return false
   const ms = room.modeState
   const alive = survivingPlayers(room.players)
   const mechanics = catalog.mechanics
@@ -974,7 +985,7 @@ export function evaluateRoomTimeouts(
 
   if (ms.kind === 'fib_flame') {
     if (ms.phase === 'write_bluff' && now >= ms.phaseEndsAt) {
-      buildFibVoteCards(ms, alive, now)
+      buildFibVoteCards(ms, alive, ms.phaseEndsAt)
       room.version += 1
       return true
     }
@@ -988,12 +999,12 @@ export function evaluateRoomTimeouts(
   if (ms.kind === 'fake_olodo') {
     if (ms.phase === 'clue_circle' && now >= ms.phaseEndsAt) {
       ms.phase = 'voting'
-      ms.phaseEndsAt = now + 15000
+      ms.phaseEndsAt += 15000
       room.version += 1
       return true
     }
     if (ms.phase === 'voting' && now >= ms.phaseEndsAt) {
-      resolveFakeOlodoVotes(room, ms, now)
+      resolveFakeOlodoVotes(room, ms, ms.phaseEndsAt)
       room.version += 1
       return true
     }
@@ -1031,7 +1042,7 @@ export function evaluateRoomTimeouts(
     return true
   }
 
-  return changed
+  return false
 }
 
 /** Stable rejection codes (ARCHITECTURE "API v1"); the message is for display only. */
@@ -1183,7 +1194,6 @@ export function applyRoomAction(
       const nextName =
         botNames.find((n) => !used.has(n.toLowerCase())) ?? `Friend ${room.players.length + 1}`
       const newId = createPlayerId()
-      room.playerSecrets[newId] = createPlayerSecret()
       room.players.push({
         id: newId,
         name: nextName,
@@ -1824,10 +1834,15 @@ export function hydrateRoomDoc(doc: Record<string, unknown>): AuthoritativeRoomD
     ghostFeed,
     modeState: innerMode,
     deck: modeObj.__deck && typeof modeObj.__deck === 'object' ? (modeObj.__deck as RoomDeck) : undefined,
+    lastActionAt: typeof modeObj.__lastActionAt === 'number' ? modeObj.__lastActionAt : undefined,
+    recentActions:
+      modeObj.__recentActions && typeof modeObj.__recentActions === 'object'
+        ? (modeObj.__recentActions as Record<string, string[]>)
+        : undefined,
   }
 }
 
-export function serializeRoomForDb(room: AuthoritativeRoomData) {
+export function serializeRoomForDb(room: AuthoritativeRoomData, now = Date.now()) {
   return {
     roomCode: room.roomCode,
     status: room.status,
@@ -1843,7 +1858,9 @@ export function serializeRoomForDb(room: AuthoritativeRoomData) {
       __forfeit: room.forfeit,
       __ghostFeed: room.ghostFeed ?? [],
       __deck: room.deck,
+      __lastActionAt: room.lastActionAt,
+      __recentActions: room.recentActions,
     },
-    lastActivityAt: new Date().toISOString(),
+    lastActivityAt: new Date(now).toISOString(),
   }
 }

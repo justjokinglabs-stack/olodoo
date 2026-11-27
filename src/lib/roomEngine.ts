@@ -887,12 +887,13 @@ export function evaluateRoomTimeouts(
 ): boolean {
   let changed = false
 
-  // Automatic Host Disconnect Failover (>18s stale host promotes active human player)
+  // Host failover (D-018): after 20s without a host heartbeat, promote the human seen most
+  // recently, if seen within 10s.
   const currentHost = room.players.find((p) => p.id === room.hostPlayerId)
-  if (currentHost && !currentHost.isBot && now - currentHost.lastSeenAt > 18000) {
-    const replacement = room.players.find(
-      (p) => p.id !== currentHost.id && !p.isBot && now - p.lastSeenAt <= 12000,
-    )
+  if (currentHost && !currentHost.isBot && now - currentHost.lastSeenAt > 20000) {
+    const replacement = room.players
+      .filter((p) => p.id !== currentHost.id && !p.isBot && now - p.lastSeenAt <= 10000)
+      .sort((a, b) => b.lastSeenAt - a.lastSeenAt)[0]
     if (replacement) {
       room.players = room.players.map((p) => ({
         ...p,

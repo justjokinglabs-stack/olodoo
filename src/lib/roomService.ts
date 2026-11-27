@@ -41,17 +41,26 @@ export class RoomBusyError extends RoomError {
 const invalid = (message: string) => new RoomError(400, 'INVALID_REQUEST', message)
 
 const MAX_RETRIES = 3
+const PRESENCE_WRITE_MS = 5000
+
+/**
+ * - `none`: nothing to save.
+ * - `presence`: only `lastSeenAt` changed; `version` is not bumped, and a conflict drops the write
+ *   (heartbeats repeat every 5 s and failover waits 20 s, so losing one is harmless).
+ * - `game`: anything else; a conflict reloads and re-runs.
+ */
+export type RoomWrite = 'none' | 'presence' | 'game'
 
 /**
  * Loads the room, runs `fn` and saves the result with a compare-and-set on `version`.
- * `fn` says whether to write. On a version conflict the room is reloaded and `fn` re-run,
- * up to 3 more times, then RoomBusyError (503).
+ * On a version conflict the room is reloaded and `fn` re-run, up to 3 more times,
+ * then RoomBusyError (503).
  */
 export async function mutateRoom<T>(
   repo: RoomRepo,
   roomCode: string,
   now: number,
-  fn: (room: AuthoritativeRoomData) => { write: boolean; result: T },
+  fn: (room: AuthoritativeRoomData) => { write: RoomWrite; result: T },
 ): Promise<T> {
   for (let attempt = 0; attempt <= MAX_RETRIES; attempt += 1) {
     const stored = await repo.findByCode(roomCode)
@@ -64,8 +73,9 @@ export async function mutateRoom<T>(
     }
     const expectedVersion = stored.room.version
     const { write, result } = fn(stored.room)
-    if (!write) return result
-    if (await repo.updateIfVersion(stored.id, expectedVersion, stored.room, now)) return result
+    if (write === 'none') return result
+    const saved = await repo.updateIfVersion(stored.id, expectedVersion, stored.room, now)
+    if (saved || write === 'presence') return result
   }
   throw new RoomBusyError()
 }
@@ -184,7 +194,7 @@ export async function joinRoom(
     const existingId = seatFor(room, creds)
     if (existingId) {
       return {
-        write: false,
+        write: 'none',
         result: {
           session: {
             roomCode: room.roomCode,
@@ -209,7 +219,7 @@ export async function joinRoom(
     room.players.push(newSeat(playerId, name, room.players.length, now))
     room.version += 1
     return {
-      write: true,
+      write: 'game',
       result: {
         session: { roomCode: room.roomCode, playerId, playerSecret, playerName: name },
         room: projectRoomForPlayer(room, playerId, now),
@@ -229,10 +239,12 @@ export async function getRoomState(
   }
   return mutateRoom(repo, input.roomCode, now, (room) => {
     const playerId = requireSeat(room, input.credentials)
-    const actor = room.players.find((p) => p.id === playerId)
-    if (actor) actor.lastSeenAt = now
+    const seat = room.players.find((p) => p.id === playerId)
+    const heartbeat = seat !== undefined && now - seat.lastSeenAt >= PRESENCE_WRITE_MS
+    if (heartbeat) seat.lastSeenAt = now
     const changed = evaluateRoomTimeouts(room, catalog, now)
-    return { write: changed, result: { room: projectRoomForPlayer(room, playerId, now) } }
+    const write: RoomWrite = changed ? 'game' : heartbeat ? 'presence' : 'none'
+    return { write, result: { room: projectRoomForPlayer(room, playerId, now) } }
   })
 }
 
@@ -257,6 +269,9 @@ export async function applyAction(
   }
   return mutateRoom(repo, input.roomCode, now, (room) => {
     const playerId = requireSeat(room, creds)
+    // Acting counts as being seen, before failover runs.
+    const seat = room.players.find((p) => p.id === playerId)
+    if (seat) seat.lastSeenAt = now
     evaluateRoomTimeouts(room, catalog, now)
     const outcome = applyRoomAction(room, playerId, action, catalog, now)
     if (outcome.error) {
@@ -266,7 +281,7 @@ export async function applyAction(
     }
     // Let bots react straight away to human actions (clues, votes, consensus).
     stepAiBots(room, catalog, now)
-    return { write: true, result: { room: projectRoomForPlayer(room, playerId, now) } }
+    return { write: 'game', result: { room: projectRoomForPlayer(room, playerId, now) } }
   })
 }
 
@@ -278,7 +293,7 @@ export async function getStage(
 ): Promise<{ room: ProjectedRoomState }> {
   return mutateRoom(repo, roomCode, now, (room) => {
     const changed = evaluateRoomTimeouts(room, catalog, now)
-    return { write: changed, result: { room: projectRoomForStage(room, now) } }
+    return { write: changed ? 'game' : 'none', result: { room: projectRoomForStage(room, now) } }
   })
 }
 

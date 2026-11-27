@@ -4,6 +4,7 @@ import { memoryRoomRepo, type RoomRepo } from './roomStore'
 import {
   applyAction,
   getRoomState,
+  getStage,
   hostRoom,
   joinRoom,
   RoomBusyError,
@@ -164,5 +165,81 @@ describe('compare-and-set room writes (P1.07)', () => {
     const rejected = await act(repo, h, 'START_MATCH').catch((e: unknown) => e)
     expect(rejected).toBeInstanceOf(RoomError)
     expect(rejected).toMatchObject({ status: 422, room: { roomCode: code } })
+  })
+})
+
+describe('heartbeat keeps the host (P1.02)', () => {
+  const poll = (repo: RoomRepo, seat: SeatResult, now: number) =>
+    getRoomState(repo, catalog, now, { roomCode: seat.session.roomCode, credentials: creds(seat) })
+  const hostOf = async (repo: RoomRepo, code: string) => (await stored(repo, code)).hostPlayerId
+
+  it('a host polling every 3 s for 120 s stays host while another player is active', async () => {
+    const repo = memoryRoomRepo()
+    const h = await host(repo)
+    const p2 = await join(repo, h.session.roomCode, 'Ada')
+
+    for (let t = 3000; t <= 120_000; t += 3000) {
+      await poll(repo, h, T0 + t)
+      if (t % 9000 === 0) await act(repo, p2, 'TOGGLE_READY', T0 + t)
+    }
+    expect(await hostOf(repo, h.session.roomCode)).toBe(h.session.playerId)
+  })
+
+  it('a host silent for 21 s is replaced by the next player who polls', async () => {
+    const repo = memoryRoomRepo()
+    const h = await host(repo)
+    const p2 = await join(repo, h.session.roomCode, 'Ada')
+
+    await poll(repo, p2, T0 + 19_000)
+    expect(await hostOf(repo, h.session.roomCode)).toBe(h.session.playerId)
+    const { room } = await poll(repo, p2, T0 + 21_000)
+    expect(room.hostPlayerId).toBe(p2.session.playerId)
+    expect(await hostOf(repo, h.session.roomCode)).toBe(p2.session.playerId)
+  })
+
+  it('promotes the most recently seen player, and a TV read is not presence', async () => {
+    const repo = memoryRoomRepo()
+    const h = await host(repo)
+    const p2 = await join(repo, h.session.roomCode, 'Ada')
+    const p3 = await join(repo, h.session.roomCode, 'Bayo')
+
+    await poll(repo, p2, T0 + 12_000)
+    await poll(repo, p3, T0 + 18_000)
+    await getStage(repo, catalog, T0 + 21_000, h.session.roomCode)
+    expect(await hostOf(repo, h.session.roomCode)).toBe(p3.session.playerId)
+  })
+
+  it('a presence write saves lastSeenAt without bumping version, at most every 5 s', async () => {
+    const base = memoryRoomRepo()
+    const h = await host(base)
+    const { repo, counts } = countingConflicts(base)
+
+    await poll(repo, h, T0 + 4000)
+    expect(counts.writes).toBe(0)
+    await poll(repo, h, T0 + 6000)
+    expect(counts.writes).toBe(1)
+    const room = await stored(base, h.session.roomCode)
+    expect(room.version).toBe(1)
+    expect(room.players[0].lastSeenAt).toBe(T0 + 6000)
+  })
+
+  it('a presence write that loses a race is dropped, not retried', async () => {
+    const base = memoryRoomRepo()
+    const h = await host(base)
+    let attempts = 0
+    const alwaysConflicts: RoomRepo = {
+      ...base,
+      async updateIfVersion() {
+        attempts += 1
+        return false
+      },
+    }
+
+    const { room } = await getRoomState(alwaysConflicts, catalog, T0 + 6000, {
+      roomCode: h.session.roomCode,
+      credentials: creds(h),
+    })
+    expect(attempts).toBe(1)
+    expect(room.roomCode).toBe(h.session.roomCode)
   })
 })

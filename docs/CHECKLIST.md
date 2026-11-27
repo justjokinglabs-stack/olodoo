@@ -111,7 +111,7 @@ Newest first. Use the template in AGENT_RULES.md §3.
 - [ ] P1.05 — Blocker 5: Ops Studio behind login at `/studio` — BLOCKED: code merged (663a03e); runtime checks need the Figma preview (P1.21)
 - [x] P1.06 — Blocker 6: strikes apply once per outcome
 - [ ] P1.07 — Blocker 7: compare-and-set room writes — BLOCKED: code merged (663a03e); runtime checks need the Figma preview (P1.21)
-- [ ] P1.08 — Blocker 8: no public room list; TV viewer tokens; lobby-only joins
+- [ ] P1.08 — Blocker 8: no public room list; TV viewer tokens; lobby-only joins — IN PROGRESS (Claude Code (Sonnet 5.5), 2026-11-27)
 - [x] P1.09 — Blocker 9: eliminated players cannot act
 - [x] P1.10 — Blocker 10: who may act, and when
 - [x] P1.11 — Blocker 11: a shuffled content deck per room
@@ -119,17 +119,17 @@ Newest first. Use the template in AGENT_RULES.md §3.
 - [ ] P1.13 — Prove Figma's conditional update is atomic · needs user
 - [x] P1.14 — Retry-safe actions with `clientActionId`
 - [ ] P1.15 — Room lifecycle: catch up all due timeouts, expire idle rooms — BLOCKED: code merged (663a03e); runtime checks need the Figma preview (P1.21)
-- [ ] P1.16 — Bots play fair
+- [ ] P1.16 — Bots play fair — IN PROGRESS (Claude Code (Sonnet 5.5), 2026-11-27)
 - [x] P1.17 — Copy and studio numbers tell the truth
 - [ ] P1.18 — Unused settings are marked; the catalog is not capped at 100 — BLOCKED: code merged (663a03e); runtime checks need the Figma preview (P1.21)
 - [ ] P1.19 — Check what Figma view-only users can do in `/admin` · needs user
 - [ ] P1.20 — Align the strike-threshold schema limits · needs user
 - [ ] P1.21 — Phase 1 release on Figma Make, with a 3-phone smoke test · needs user
-- [ ] P1.22 — Deal the next round when every failing player is gone
+- [ ] P1.22 — Deal the next round when every failing player is gone — IN PROGRESS (Claude Code (Sonnet 5.5), 2026-11-27)
 - [ ] P1.23 — Removing a key player mid-round keeps the round playable
-- [ ] P1.24 — Late jury votes cannot land on the next round
-- [ ] P1.25 — Hide buttons a seat cannot use
-- [ ] P1.26 — Studio slider ranges match the schema
+- [ ] P1.24 — Late jury votes cannot land on the next round — IN PROGRESS (Claude Code (Sonnet 5.5), 2026-11-27)
+- [ ] P1.25 — Hide buttons a seat cannot use — IN PROGRESS (Claude Code (Sonnet 5.5), 2026-11-27)
+- [ ] P1.26 — Studio slider ranges match the schema — IN PROGRESS (Claude Code (Sonnet 5.5), 2026-11-27)
 - [ ] P1.27 — Stop inventing stem statistics · needs user
 
 Known-bug tests still marked `it.fails` in `src/lib/roomEngine.test.ts`: 7 of 7. Their fixes are P1.03, P1.06 (two tests), P1.09 and P1.10 (three tests).

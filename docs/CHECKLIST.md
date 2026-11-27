@@ -139,7 +139,7 @@ Newest first. Use the template in AGENT_RULES.md §3.
 - [ ] P1.20 — Align the strike-threshold schema limits · needs user
 - [ ] P1.21 — Phase 1 release on Figma Make, with a 3-phone smoke test · needs user
 - [ ] P1.22 — Deal the next round when every failing player is gone — BLOCKED: code merged; runtime checks need the Figma preview (P1.21)
-- [ ] P1.23 — Removing a key player mid-round keeps the round playable
+- [ ] P1.23 — Removing a key player mid-round keeps the round playable — IN PROGRESS (Claude Code (Sonnet 5.5), 2026-11-27)
 - [ ] P1.24 — Late jury votes cannot land on the next round — BLOCKED: code merged; runtime checks need the Figma preview (P1.21)
 - [x] P1.25 — Hide buttons a seat cannot use
 - [x] P1.26 — Studio slider ranges match the schema

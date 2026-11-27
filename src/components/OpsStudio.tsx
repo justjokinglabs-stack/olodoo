@@ -194,12 +194,10 @@ function MultiRolePhoneSimulator({
 
 export function OpsStudio({
   catalog,
-  onExit,
-  onLaunchLinkedStage,
+  liveRooms,
 }: {
   catalog: GameCatalog
-  onExit: () => void
-  onLaunchLinkedStage: () => void
+  liveRooms: ActiveRoomSummary[]
 }) {
   const router = useRouter()
   const [isPending, startTransition] = useTransition()
@@ -213,7 +211,6 @@ export function OpsStudio({
   const [stems, setStems] = useState<CatalogStem[]>(catalog.stems)
   const [partyPacks, setPartyPacks] = useState<CatalogPartyPack[]>(catalog.partyPacks)
   const [mechanics, setMechanics] = useState<CatalogMechanics>(catalog.mechanics)
-  const [liveRooms, setLiveRooms] = useState<ActiveRoomSummary[]>([])
   const [selectedPromptPreview, setSelectedPromptPreview] = useState(
     catalog.prompts[0]?.prompt ?? 'Name three animals that live in water.',
   )
@@ -225,29 +222,8 @@ export function OpsStudio({
     setMechanics(catalog.mechanics)
   }, [catalog])
 
-  // Fetch real active multiplayer rooms from /api/rooms
-  useEffect(() => {
-    let cancelled = false
-    const loadRooms = async () => {
-      try {
-        const res = await fetch('/api/rooms', { cache: 'no-store' })
-        if (!res.ok) return
-        const data = (await res.json()) as { rooms?: ActiveRoomSummary[] }
-        if (!cancelled && data.rooms) {
-          setLiveRooms(data.rooms)
-        }
-      } catch {
-        // Ignore fetch errors
-      }
-    }
-    void loadRooms()
-    const timer = window.setInterval(loadRooms, 4000)
-    return () => {
-      cancelled = true
-      window.clearInterval(timer)
-    }
-  }, [])
-
+  // Save handlers refresh even after a failed action: that drops the optimistic local
+  // edit, and an expired session makes /studio redirect to the login page.
   const notify = (msg: string) => {
     setToast(msg)
     window.setTimeout(() => setToast(null), 4200)
@@ -325,12 +301,12 @@ export function OpsStudio({
           <Link href="/admin" className="cms-direct-link">
             Open Payload Admin (/admin) ↗
           </Link>
-          <button type="button" className="back-game" onClick={onLaunchLinkedStage}>
+          <Link href="/?lab=1" className="back-game block">
             → Test 3-Phone Linked Stage
-          </button>
-          <button type="button" className="back-game" onClick={onExit}>
+          </Link>
+          <Link href="/" className="back-game block">
             ← Return to Player App
-          </button>
+          </Link>
         </div>
       </aside>
 
@@ -377,7 +353,6 @@ export function OpsStudio({
                 liveRooms={liveRooms}
                 auditLogs={catalog.auditLogs}
                 onOpenStems={() => setView('stems')}
-                onOpenLinkedStage={onLaunchLinkedStage}
               />
             )}
             {view === 'prompts' && (
@@ -395,7 +370,7 @@ export function OpsStudio({
                   startTransition(async () => {
                     const res = await bulkImportPromptsOpsAction(imported)
                     notify(res.message)
-                    if (res.persistedToDb) router.refresh()
+                    router.refresh()
                   })
                 }}
                 onSavePrompt={(nextPrompt) => {
@@ -412,7 +387,7 @@ export function OpsStudio({
                   startTransition(async () => {
                     const res = await savePromptOpsAction(nextPrompt)
                     notify(res.message)
-                    if (res.persistedToDb) router.refresh()
+                    router.refresh()
                   })
                 }}
                 onSavePartyPack={(nextPack) => {
@@ -431,7 +406,7 @@ export function OpsStudio({
                       difficulty: nextPack.difficulty,
                     })
                     notify(res.message)
-                    if (res.persistedToDb) router.refresh()
+                    router.refresh()
                   })
                 }}
               />
@@ -468,7 +443,7 @@ export function OpsStudio({
                   startTransition(async () => {
                     const res = await addStemOpsAction(input)
                     notify(res.message)
-                    if (res.persistedToDb) router.refresh()
+                    router.refresh()
                   })
                 }}
               />
@@ -481,7 +456,7 @@ export function OpsStudio({
                   startTransition(async () => {
                     const res = await saveMechanicsOpsAction(updated)
                     notify(res.message)
-                    if (res.persistedToDb) router.refresh()
+                    router.refresh()
                   })
                 }}
               />
@@ -510,8 +485,8 @@ export function OpsStudio({
                   setMechanics(baseline)
                   startTransition(async () => {
                     const res = await saveMechanicsOpsAction(baseline)
-                    notify(`Baseline v1.0.0 restored. ${res.message}`)
-                    if (res.persistedToDb) router.refresh()
+                    notify(res.ok ? `Baseline v1.0.0 restored. ${res.message}` : res.message)
+                    router.refresh()
                   })
                 }}
               />
@@ -540,7 +515,6 @@ function OverviewPanel({
   liveRooms,
   auditLogs,
   onOpenStems,
-  onOpenLinkedStage,
 }: {
   prompts: CatalogPrompt[]
   stems: CatalogStem[]
@@ -548,7 +522,6 @@ function OverviewPanel({
   liveRooms: ActiveRoomSummary[]
   auditLogs: GameCatalog['auditLogs']
   onOpenStems: () => void
-  onOpenLinkedStage: () => void
 }) {
   const totalDevices = liveRooms.reduce((acc, r) => acc + r.playerCount, 0)
   const kpis = [
@@ -566,9 +539,9 @@ function OverviewPanel({
           <h1>Good evening, Dami.</h1>
           <p>Real-time Payload inventory and linked multiplayer room telemetry.</p>
         </div>
-        <button type="button" className="primary-btn" onClick={onOpenLinkedStage}>
-          <Icon name="users" size={14} /> Launch 3-Phone Linked Stage
-        </button>
+        <Link href="/?lab=1" className="primary-btn">
+          <Icon name="users" size={14} /> Open 3-Phone Linked Stage
+        </Link>
       </div>
 
       <div className="metric-grid">
@@ -663,7 +636,7 @@ function OverviewPanel({
             <p>Active rooms in `party-rooms` + recent `audit-logs`</p>
           </div>
           <span className="streaming">
-            <i /> STREAMING
+            <i /> SNAPSHOT
           </span>
         </header>
         {liveRooms.map((rm) => (
@@ -1469,7 +1442,7 @@ function MechanicsPanel({
           <p>Global rules update linked party rooms and pass-and-play timers.</p>
         </div>
         <button type="button" className="primary-btn" onClick={() => onSave(draft)}>
-          Save &amp; stage changes
+          Save changes
         </button>
       </div>
 

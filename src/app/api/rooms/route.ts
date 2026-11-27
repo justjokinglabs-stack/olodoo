@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server'
 import { getPayloadClient } from '@/lib/payload'
-import { getCachedGameCatalog, listRecentActiveRooms } from '@/lib/catalog'
+import { getCachedGameCatalog } from '@/lib/catalog'
+import { listRecentActiveRooms } from '@/lib/studioData'
 import {
   createPlayerId,
   createPlayerSecret,

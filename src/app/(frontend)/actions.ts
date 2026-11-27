@@ -40,6 +40,19 @@ const ALLOWED_PACK_MODES: PartyPackMode[] = [
   'crossfire',
 ]
 
+const NOT_SIGNED_IN: OpsActionResult = {
+  ok: false,
+  persistedToDb: false,
+  message: 'Sign in at /admin first.',
+}
+
+/** Server actions are public POST endpoints, so each one checks the admin session itself. */
+async function requireAdmin() {
+  const payload = await getPayloadClient()
+  const { user } = await payload.auth({ headers: await headers() })
+  return user?.collection === 'admins' ? { payload, user } : null
+}
+
 /**
  * Save or create a Prompt card. Enforces server-side allowlisting and
  * runs with `overrideAccess: false` + authenticated Payload admin user.
@@ -58,6 +71,10 @@ export async function savePromptOpsAction(input: {
   difficulty: 'Easy' | 'Medium' | 'Hard' | 'Brutal'
   active: boolean
 }): Promise<OpsActionResult> {
+  const admin = await requireAdmin()
+  if (!admin) return NOT_SIGNED_IN
+  const { payload, user } = admin
+
   const code = String(input.code ?? '').trim().toUpperCase().slice(0, 20)
   const prompt = String(input.prompt ?? '').trim().slice(0, 160)
   const helper = String(input.helper ?? '').trim().slice(0, 180)
@@ -70,17 +87,6 @@ export async function savePromptOpsAction(input: {
       ok: false,
       persistedToDb: false,
       message: 'Prompt code and at least 5 characters of prompt copy are required.',
-    }
-  }
-
-  const payload = await getPayloadClient()
-  const { user } = await payload.auth({ headers: await headers() })
-
-  if (!user) {
-    return {
-      ok: true,
-      persistedToDb: false,
-      message: `Staged ${code} in Ops Preview. Sign in at /admin to commit changes to Payload DB.`,
     }
   }
 
@@ -144,6 +150,10 @@ export async function bulkImportPromptsOpsAction(
     answersRequired: number
   }>,
 ): Promise<OpsActionResult> {
+  const admin = await requireAdmin()
+  if (!admin) return NOT_SIGNED_IN
+  const { payload, user } = admin
+
   const sanitizedRows = rows
     .slice(0, 50)
     .map((r) => {
@@ -162,17 +172,6 @@ export async function bulkImportPromptsOpsAction(
       ok: false,
       persistedToDb: false,
       message: 'No valid CSV rows found (each row needs a code and prompt >= 5 chars).',
-    }
-  }
-
-  const payload = await getPayloadClient()
-  const { user } = await payload.auth({ headers: await headers() })
-
-  if (!user) {
-    return {
-      ok: true,
-      persistedToDb: false,
-      message: `Bulk-imported ${sanitizedRows.length} CSV prompts into Ops Preview. Sign in at /admin to persist to DB.`,
     }
   }
 
@@ -215,23 +214,16 @@ export async function addStemOpsAction(input: {
   difficulty: 'easy' | 'medium' | 'hard'
   timerSeconds: number
 }): Promise<OpsActionResult> {
+  const admin = await requireAdmin()
+  if (!admin) return NOT_SIGNED_IN
+  const { payload, user } = admin
+
   const density = evaluateStemDensity(input.letters)
   if (!density.valid) {
     return {
       ok: false,
       persistedToDb: false,
       message: `Blocked: "${density.stem || input.letters}" only matches ${density.count} common English words (minimum 30 required).`,
-    }
-  }
-
-  const payload = await getPayloadClient()
-  const { user } = await payload.auth({ headers: await headers() })
-
-  if (!user) {
-    return {
-      ok: true,
-      persistedToDb: false,
-      message: `Validated "${density.stem}" (${density.count} words) and staged in Stem Lab. Sign in at /admin to persist.`,
     }
   }
 
@@ -278,6 +270,10 @@ export async function savePartyPackOpsAction(input: {
   timerSeconds: number
   difficulty: 'Easy' | 'Medium' | 'Hard'
 }): Promise<OpsActionResult> {
+  const admin = await requireAdmin()
+  if (!admin) return NOT_SIGNED_IN
+  const { payload, user } = admin
+
   const code = String(input.code ?? '').trim().toUpperCase().slice(0, 20)
   const title = String(input.title ?? '').trim().slice(0, 90)
   const promptText = String(input.promptText ?? '').trim().slice(0, 220)
@@ -289,17 +285,6 @@ export async function savePartyPackOpsAction(input: {
       ok: false,
       persistedToDb: false,
       message: 'Pack code, title, and prompt text are required.',
-    }
-  }
-
-  const payload = await getPayloadClient()
-  const { user } = await payload.auth({ headers: await headers() })
-
-  if (!user) {
-    return {
-      ok: true,
-      persistedToDb: false,
-      message: `Staged linked party pack ${code} (${gameMode}) in Ops Preview. Sign in at /admin to commit.`,
     }
   }
 
@@ -339,8 +324,9 @@ export async function savePartyPackOpsAction(input: {
 export async function saveMechanicsOpsAction(
   input: Partial<CatalogMechanics>,
 ): Promise<OpsActionResult> {
-  const payload = await getPayloadClient()
-  const { user } = await payload.auth({ headers: await headers() })
+  const admin = await requireAdmin()
+  if (!admin) return NOT_SIGNED_IN
+  const { payload, user } = admin
 
   const sanitized = {
     quickFireSeconds: Math.min(15, Math.max(3, Number(input.quickFireSeconds ?? 5))),
@@ -358,14 +344,6 @@ export async function saveMechanicsOpsAction(
     enableForfeitRandomizer: input.enableForfeitRandomizer !== false,
     enableAudioHaptics: input.enableAudioHaptics !== false,
     strictSafePlayMode: true,
-  }
-
-  if (!user) {
-    return {
-      ok: true,
-      persistedToDb: false,
-      message: 'Mechanics staged in live simulator. Sign in at /admin to update global production defaults.',
-    }
   }
 
   try {

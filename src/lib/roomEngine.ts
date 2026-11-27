@@ -1093,6 +1093,129 @@ function requiredJuryVotes(nonActiveCount: number, mode: CatalogMechanics['juryC
   return Math.max(1, Math.ceil(nonActiveCount / 2))
 }
 
+/**
+ * P1.23: a seat was removed mid-round (`seats` is the roster before the removal, for seat order).
+ * Keeps the round playable: drops the seat from per-round state, hands its role to the next
+ * seat or redeals with no strike, and ends the match as a victory when under 2 seats are left.
+ * Never bumps the version; the caller does.
+ */
+function repairRoundAfterRemoval(
+  room: AuthoritativeRoomData,
+  removedId: string,
+  seats: RoomPlayer[],
+  catalog: GameCatalog,
+  now: number,
+) {
+  if (room.status !== 'playing' && room.status !== 'forfeit') return
+  if (room.players.filter((p) => !p.eliminated).length <= 1) {
+    room.status = 'victory'
+    room.forfeit = null
+    return
+  }
+  if (room.status === 'forfeit') {
+    if (room.forfeit) {
+      const removedName = seats.find((p) => p.id === removedId)?.name
+      room.forfeit = {
+        ...room.forfeit,
+        failingPlayerIds: room.forfeit.failingPlayerIds.filter((id) => id !== removedId),
+        failingNames: room.forfeit.failingNames.filter((n) => n !== removedName),
+      }
+    }
+    return
+  }
+
+  const ms = room.modeState
+  const alive = survivingPlayers(room.players)
+  const redeal = () => {
+    room.round += 1
+    room.modeState = dealModeRound(room, catalog, now)
+  }
+  // The next seat still in the match after the removed one, in original seat order.
+  const removedAt = seats.findIndex((p) => p.id === removedId)
+  const nextSeat = () =>
+    [...seats.slice(removedAt + 1), ...seats.slice(0, removedAt)].find((p) =>
+      alive.some((a) => a.id === p.id),
+    ) ?? alive[0]
+
+  if (ms.kind === 'fake_olodo') {
+    if (ms.impostorId === removedId) return redeal()
+    ms.pendingStrikeIds = ms.pendingStrikeIds.filter((id) => id !== removedId)
+    delete ms.clues[removedId]
+    delete ms.votes[removedId]
+    if (ms.phase === 'voting') {
+      for (const [voter, target] of Object.entries(ms.votes)) {
+        if (target === removedId) delete ms.votes[voter]
+      }
+    }
+    const at = ms.speakerOrder.indexOf(removedId)
+    if (at >= 0) {
+      ms.speakerOrder.splice(at, 1)
+      if (at < ms.speakerIndex) ms.speakerIndex -= 1
+    }
+    if (
+      ms.phase === 'clue_circle' &&
+      (ms.speakerIndex >= ms.speakerOrder.length || allAliveAnswered(alive, ms.clues))
+    ) {
+      ms.phase = 'voting'
+      ms.phaseEndsAt = now + 16000
+    } else if (ms.phase === 'voting' && allAliveAnswered(alive, ms.votes)) {
+      resolveFakeOlodoVotes(room, ms, now)
+    }
+  } else if (ms.kind === 'bomb_link') {
+    if (ms.previousHolderId === removedId) ms.previousHolderId = null
+    ms.capVoterIds = ms.capVoterIds.filter((id) => id !== removedId)
+    if (ms.holderId === removedId && !ms.explodedOnId) {
+      const back = ms.previousHolderId ? alive.find((p) => p.id === ms.previousHolderId) : undefined
+      const holder = back ?? nextSeat()
+      ms.holderId = holder.id
+      ms.previousHolderId = null
+      ms.capVoterIds = []
+      ms.botPassAt = holder.isBot ? now + 2100 : null
+      ms.fuseEndsAt = Math.max(ms.fuseEndsAt, now + 3500)
+      ms.bouncedMessage = 'BOMB HOLDER LEFT — BOMB PASSED ON!'
+    }
+  } else if (ms.kind === 'hivemind') {
+    delete ms.submissions[removedId]
+    if (ms.phase === 'input') {
+      if (allAliveAnswered(alive, ms.submissions)) buildHivemindReveal(ms, alive)
+    } else {
+      ms.loneOlodoIds = ms.loneOlodoIds.filter((id) => id !== removedId)
+      ms.clusters = ms.clusters
+        .map((c) => ({ ...c, playerIds: c.playerIds.filter((id) => id !== removedId) }))
+        .filter((c) => c.playerIds.length > 0)
+    }
+  } else if (ms.kind === 'fib_flame') {
+    delete ms.bluffs[removedId]
+    delete ms.votes[removedId]
+    ms.failingIds = ms.failingIds.filter((id) => id !== removedId)
+    if (ms.phase === 'write_bluff') {
+      if (allAliveAnswered(alive, ms.bluffs)) buildFibVoteCards(ms, alive, now)
+    } else if (ms.phase === 'vote_card') {
+      // Drop the leaver's card; anyone who voted for it votes again.
+      const gone = new Set(ms.options.filter((o) => o.authorId === removedId).map((o) => o.optionId))
+      ms.options = ms.options.filter((o) => !gone.has(o.optionId))
+      for (const [voter, optionId] of Object.entries(ms.votes)) {
+        if (gone.has(optionId)) delete ms.votes[voter]
+      }
+      if (allAliveAnswered(alive, ms.votes)) finalizeFibReveal(room, ms)
+    }
+  } else if (ms.kind === 'crossfire') {
+    // The leaver's console held tiles and a directive, so the board cannot be cleared: redeal, no strike.
+    if (ms.phase === 'active') redeal()
+  } else if (ms.kind === 'word_jury' || ms.kind === 'prompt_jury') {
+    ms.validVoterIds = ms.validVoterIds.filter((id) => id !== removedId)
+    ms.strikeVoterIds = ms.strikeVoterIds.filter((id) => id !== removedId)
+    if (ms.activePlayerId === removedId) {
+      // Hot seat moves to the next seat: same challenge, fresh votes, at least 8s on the clock.
+      ms.activePlayerId = nextSeat().id
+      ms.spokenClaim = null
+      ms.validVoterIds = []
+      ms.strikeVoterIds = []
+      ms.phaseEndsAt = Math.max(ms.phaseEndsAt, now + 8000)
+    }
+  }
+}
+
 export function applyRoomAction(
   room: AuthoritativeRoomData,
   playerId: string,
@@ -1172,8 +1295,10 @@ export function applyRoomAction(
       }
       const removed = room.players.find((p) => p.id === targetId)
       if (!removed) return reject('INVALID_TARGET', 'That seat already left the room.')
+      const seatsBefore = room.players
       room.players = room.players.filter((p) => p.id !== targetId)
       delete room.playerSecrets[targetId]
+      repairRoundAfterRemoval(room, targetId, seatsBefore, catalog, now)
       pushGhostEvent(room, actor.name, `REMOVED AFK SEAT: ${removed.name.toUpperCase()}`, now)
       room.version += 1
       return {}

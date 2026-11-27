@@ -744,8 +744,9 @@ describe('P1.22 / P1.24 stuck rooms and late votes', () => {
   it('P1.22: every failing seat gone, the timer deals one new round and bumps version once', () => {
     const room = startedRoom('prompt_jury', 4)
     const ms = modeState(room, 'prompt_jury')
-    ms.activePlayerId = 'p2' // the host cannot remove itself, so seat p2 in the hot seat
-    expect(act(room, 'p1', 'REMOVE_PLAYER', { targetPlayerId: 'p2' })).toEqual({})
+    ms.activePlayerId = 'p2'
+    // REMOVE_PLAYER now moves the hot seat (P1.23), so make the seat vanish directly.
+    room.players = room.players.filter((p) => p.id !== 'p2')
     expect(room.players.some((p) => p.id === ms.activePlayerId)).toBe(false)
     const roundBefore = room.round
     const versionBefore = room.version
@@ -772,5 +773,107 @@ describe('P1.22 / P1.24 stuck rooms and late votes', () => {
     expect(room.version).toBe(version)
     expect(fresh.strikeVoterIds).toEqual([])
     expect(fresh.validVoterIds).toEqual([])
+  })
+})
+
+describe('removing a key seat mid-round (P1.23)', () => {
+  /** Host p1 removes `id`; the room must stay playable and bump the version exactly once. */
+  const remove = (room: AuthoritativeRoomData, id: string) => {
+    const before = room.version
+    expect(act(room, 'p1', 'REMOVE_PLAYER', { targetPlayerId: id })).toEqual({})
+    expect(room.version).toBe(before + 1)
+    expect(room.players.some((p) => p.id === id)).toBe(false)
+    expect(room.players.every((p) => p.strikes === 0)).toBe(true)
+  }
+
+  it('fake_olodo: removing the impostor redeals with no strike', () => {
+    const room = startedRoom('fake_olodo', 4)
+    modeState(room, 'fake_olodo').impostorId = 'p4'
+    remove(room, 'p4')
+    expect(room.status).toBe('playing')
+    expect(room.round).toBe(2)
+    const next = modeState(room, 'fake_olodo')
+    expect(next.phase).toBe('clue_circle')
+    expect(next.speakerOrder).toHaveLength(3)
+  })
+
+  it('fake_olodo: removing the current speaker hands the turn to the next seat', () => {
+    const room = startedRoom('fake_olodo', 4)
+    const ms = modeState(room, 'fake_olodo')
+    ms.impostorId = 'p1'
+    ms.speakerOrder = ['p1', 'p2', 'p3', 'p4']
+    ms.speakerIndex = 1
+    remove(room, 'p2')
+    expect(ms.speakerOrder).toEqual(['p1', 'p3', 'p4'])
+    expect(ms.speakerOrder[ms.speakerIndex]).toBe('p3')
+    expect(act(room, 'p3', 'SUBMIT_CLUE', { clue: 'tasty' })).toEqual({})
+  })
+
+  it('bomb_link: removing the holder passes the bomb to a survivor with fuse left', () => {
+    const room = startedRoom('bomb_link')
+    const ms = modeState(room, 'bomb_link')
+    ms.holderId = 'p2'
+    remove(room, 'p2')
+    expect(['p1', 'p3']).toContain(ms.holderId)
+    expect(ms.fuseEndsAt).toBeGreaterThanOrEqual(NOW + 3500)
+    const other = room.players.find((p) => p.id !== ms.holderId)!.id
+    expect(act(room, ms.holderId, 'FLING_BOMB', { targetPlayerId: other, spokenWord: 'Zebra' })).toEqual({})
+  })
+
+  it('hivemind: removing the last unanswered seat reveals the round', () => {
+    const room = startedRoom('hivemind')
+    act(room, 'p1', 'SUBMIT_HIVEMIND', { answer: 'apple' })
+    act(room, 'p2', 'SUBMIT_HIVEMIND', { answer: 'apple' })
+    remove(room, 'p3')
+    const ms = modeState(room, 'hivemind')
+    expect(ms.phase).toBe('reveal')
+    expect(ms.loneOlodoIds).toEqual([])
+    expect(act(room, 'p1', 'CONFIRM_ROUND_OUTCOME')).toEqual({})
+    expect(room.round).toBe(2)
+    expect(room.status).toBe('playing')
+  })
+
+  it('fib_flame: removing a bluff author drops their card and the vote can finish', () => {
+    const room = startedRoom('fib_flame')
+    act(room, 'p1', 'SUBMIT_BLUFF', { text: 'Kano' })
+    act(room, 'p2', 'SUBMIT_BLUFF', { text: 'Abuja' })
+    act(room, 'p3', 'SUBMIT_BLUFF', { text: 'Enugu' })
+    const ms = modeState(room, 'fib_flame')
+    expect(ms.phase).toBe('vote_card')
+    act(room, 'p1', 'VOTE_BLUFF', { optionId: ms.options.find((o) => o.authorId === 'p3')!.optionId })
+    remove(room, 'p3')
+    expect(ms.options.some((o) => o.authorId === 'p3')).toBe(false)
+    expect(ms.votes.p1).toBeUndefined()
+    act(room, 'p1', 'VOTE_BLUFF', { optionId: ms.options.find((o) => o.authorId === 'p2')!.optionId })
+    act(room, 'p2', 'VOTE_BLUFF', { optionId: ms.options.find((o) => o.authorId === 'p1')!.optionId })
+    expect(ms.phase).toBe('reveal')
+  })
+
+  it('crossfire: removing a console redeals the board with no strike', () => {
+    const room = startedRoom('crossfire')
+    remove(room, 'p3')
+    expect(room.status).toBe('playing')
+    expect(room.round).toBe(2)
+    const ms = modeState(room, 'crossfire')
+    expect(ms.phase).toBe('active')
+    expect(Object.keys(ms.tilesByPlayer)).not.toContain('p3')
+  })
+
+  it.each(['word_jury', 'prompt_jury'] as const)('%s: removing the hot seat moves it to a survivor', (mode) => {
+    const room = startedRoom(mode)
+    const ms = modeState(room, mode)
+    ms.activePlayerId = 'p2'
+    remove(room, 'p2')
+    expect(ms.activePlayerId).toBe('p3')
+    expect(ms.phaseEndsAt).toBeGreaterThanOrEqual(NOW + 8000)
+    expect(act(room, 'p1', 'JURY_VERDICT', { verdict: 'valid', round: room.round })).toEqual({})
+    expect(room.round).toBe(2)
+    expect(room.players.find((p) => p.id === 'p3')!.score).toBe(75)
+  })
+
+  it('fewer than 2 seats left ends the match as a victory', () => {
+    const room = startedRoom('bomb_link', 2)
+    remove(room, 'p2')
+    expect(room.status).toBe('victory')
   })
 })

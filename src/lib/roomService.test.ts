@@ -327,7 +327,7 @@ describe('timeouts catch up and idle rooms expire (P1.15)', () => {
     expect(room.modeState).toMatchObject({ phase: 'reveal' })
   })
 
-  it('stops after 10 steps when a timeout keeps firing', async () => {
+  it('a hot seat who left no longer makes a timeout fire again and again', async () => {
     const { room } = await startedRoom('prompt_jury')
     if (room.modeState.kind !== 'prompt_jury') throw new Error('wrong mode')
     // A hot-seat player who left the room: every jury timeout fires again at once.
@@ -336,7 +336,9 @@ describe('timeouts catch up and idle rooms expire (P1.15)', () => {
     const before = room.version
 
     expect(evaluateRoomTimeouts(room, catalog, T0 + 1000)).toBe(true)
-    expect(room.version - before).toBe(10)
+    // P1.22: the gone hot seat no longer loops; one step deals a fresh round. The 10-step cap stays as a guard.
+    expect(room.version - before).toBe(1)
+    expect(room.round).toBe(2)
   })
 
   it('a lobby idle for 31 min is gone (410); polling does not keep it alive', async () => {

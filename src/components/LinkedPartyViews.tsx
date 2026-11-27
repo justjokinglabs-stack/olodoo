@@ -1294,13 +1294,13 @@ function JuryModeView({
           <div className="jury-buzzer-row">
             <ArcadeButton
               tone="teal"
-              onClick={() => onAction('JURY_VERDICT', { verdict: 'valid', hype: 'CLEAN PASS!' })}
+              onClick={() => onAction('JURY_VERDICT', { verdict: 'valid', hype: 'CLEAN PASS!', round: room.round })}
             >
               VALID ({state.validVoterIds.length}) <Icon name="check" size={16} />
             </ArcadeButton>
             <ArcadeButton
               tone="coral"
-              onClick={() => onAction('JURY_VERDICT', { verdict: 'strike', hype: 'CHOKED!' })}
+              onClick={() => onAction('JURY_VERDICT', { verdict: 'strike', hype: 'CHOKED!', round: room.round })}
             >
               OLODO! ({state.strikeVoterIds.length}) <Icon name="gavel" size={16} />
             </ArcadeButton>

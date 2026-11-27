@@ -353,7 +353,7 @@ describe('jury modes', () => {
     const juror = room.players.find((p) => p.id !== hot)!.id
 
     act(room, hot, 'CLAIM_SPOKEN', { claim: 'Strawberry' })
-    act(room, juror, 'JURY_VERDICT', { verdict: 'valid' })
+    act(room, juror, 'JURY_VERDICT', { verdict: 'valid', round: room.round })
     expect(room.round).toBe(2)
     expect(room.players.find((p) => p.id === hot)!.score).toBe(75)
   })
@@ -362,7 +362,7 @@ describe('jury modes', () => {
     const room = startedRoom('prompt_jury')
     const hot = modeState(room, 'prompt_jury').activePlayerId
     const juror = room.players.find((p) => p.id !== hot)!.id
-    act(room, juror, 'JURY_VERDICT', { verdict: 'strike' })
+    act(room, juror, 'JURY_VERDICT', { verdict: 'strike', round: room.round })
     expect(room.status).toBe('forfeit')
     expect(strikesOf(room, hot)).toBe(1)
   })
@@ -373,7 +373,7 @@ describe('elimination and victory', () => {
     const room = startedRoom('prompt_jury', 2, 1)
     const hot = modeState(room, 'prompt_jury').activePlayerId
     const juror = room.players.find((p) => p.id !== hot)!.id
-    act(room, juror, 'JURY_VERDICT', { verdict: 'strike' })
+    act(room, juror, 'JURY_VERDICT', { verdict: 'strike', round: room.round })
     expect(room.players.find((p) => p.id === hot)!.eliminated).toBe(true)
     expect(act(room, 'p1', 'RESOLVE_FORFEIT')).toEqual({})
     expect(room.status).toBe('victory')
@@ -394,9 +394,9 @@ describe('strikes apply once per outcome', () => {
     const room = startedRoom('prompt_jury', 4)
     const hot = modeState(room, 'prompt_jury').activePlayerId
     const jurors = room.players.filter((p) => p.id !== hot).map((p) => p.id)
-    act(room, jurors[0], 'JURY_VERDICT', { verdict: 'strike' })
-    act(room, jurors[1], 'JURY_VERDICT', { verdict: 'strike' })
-    expect(act(room, jurors[2], 'JURY_VERDICT', { verdict: 'strike' }).code).toBe('PHASE_MISMATCH')
+    act(room, jurors[0], 'JURY_VERDICT', { verdict: 'strike', round: room.round })
+    act(room, jurors[1], 'JURY_VERDICT', { verdict: 'strike', round: room.round })
+    expect(act(room, jurors[2], 'JURY_VERDICT', { verdict: 'strike', round: room.round }).code).toBe('PHASE_MISMATCH')
     expect(strikesOf(room, hot)).toBe(1)
   })
 
@@ -467,7 +467,7 @@ describe('eliminated players', () => {
     const jury = startedRoom('prompt_jury')
     const juror = jury.players.find((p) => p.id !== modeState(jury, 'prompt_jury').activePlayerId)!.id
     eliminate(jury, juror)
-    expect(act(jury, juror, 'JURY_VERDICT', { verdict: 'strike' }).code).toBe('ELIMINATED')
+    expect(act(jury, juror, 'JURY_VERDICT', { verdict: 'strike', round: jury.round }).code).toBe('ELIMINATED')
     expect(jury.status).toBe('playing')
 
     expect(act(jury, juror, 'GHOST_HECKLE', { label: 'boo' })).toEqual({})
@@ -572,7 +572,7 @@ describe('who may act, and when', () => {
   it('blocker 10: the hot-seat player cannot pass their own jury vote', () => {
     const room = startedRoom('prompt_jury')
     const hot = modeState(room, 'prompt_jury').activePlayerId
-    expect(codeOf(room, hot, 'JURY_VERDICT', { verdict: 'valid' })).toBe('NOT_ALLOWED')
+    expect(codeOf(room, hot, 'JURY_VERDICT', { verdict: 'valid', round: room.round })).toBe('NOT_ALLOWED')
     expect(room.round).toBe(1)
   })
 
@@ -675,5 +675,102 @@ describe('who may act, and when', () => {
     for (const type of ['DANCE', 'constructor', '__proto__', 'toString']) {
       expect(codeOf(room, 'p1', type)).toBe('INVALID_REQUEST')
     }
+  })
+})
+
+describe('P1.16 bots play fair', () => {
+  it('a demo bot seat gets no token hash', () => {
+    const room = makeRoom('hivemind', 2)
+    const before = { ...room.playerSecrets }
+    expect(act(room, 'p1', 'ADD_DEMO_BOT')).toEqual({})
+    expect(room.players).toHaveLength(3)
+    expect(room.players[2].isBot).toBe(true)
+    expect(room.playerSecrets).toEqual(before)
+  })
+
+  it('fake_olodo bots vote at chance, not at the impostor, over 300 rounds', () => {
+    let innocentBotVotes = 0
+    let onImpostor = 0
+    for (let i = 0; i < 300; i += 1) {
+      const room = makeRoom('fake_olodo', 4)
+      room.players.slice(1).forEach((p) => (p.isBot = true))
+      act(room, 'p1', 'START_MATCH')
+      const ms = modeState(room, 'fake_olodo')
+      ms.phase = 'voting'
+      ms.votes.p1 = 'p2'
+      stepAiBots(room, catalog, NOW)
+      for (const bot of room.players.slice(1)) {
+        if (bot.id === ms.impostorId) continue
+        innocentBotVotes += 1
+        if (ms.votes[bot.id] === ms.impostorId) onImpostor += 1
+      }
+    }
+    // An innocent bot picks one of the 3 other seats, so chance is 1/3.
+    expect(Math.abs(onImpostor / innocentBotVotes - 1 / 3)).toBeLessThan(0.1)
+  })
+
+  it('fake_olodo bots wait for their turn to give a clue', () => {
+    const room = makeRoom('fake_olodo', 3)
+    room.players[1].isBot = true
+    room.players[2].isBot = true
+    act(room, 'p1', 'START_MATCH')
+    const ms = modeState(room, 'fake_olodo')
+    ms.speakerOrder = ['p1', 'p2', 'p3']
+    ms.speakerIndex = 0
+    act(room, 'p1', 'SUBMIT_CLUE', { clue: 'tasty' })
+    stepAiBots(room, catalog, NOW)
+    expect(Object.keys(ms.clues).sort()).toEqual(['p1', 'p2', 'p3'])
+    expect(ms.phase).toBe('voting')
+  })
+
+  it('fake_olodo bots do not speak before it is their turn, nor when eliminated', () => {
+    const room = makeRoom('fake_olodo', 3)
+    room.players[1].isBot = true
+    room.players[2].isBot = true
+    act(room, 'p1', 'START_MATCH')
+    const ms = modeState(room, 'fake_olodo')
+    ms.speakerOrder = ['p1', 'p2', 'p3']
+    ms.speakerIndex = 0
+    stepAiBots(room, catalog, NOW)
+    expect(ms.clues).toEqual({})
+    room.players[1].eliminated = true
+    ms.speakerOrder = ['p2', 'p3', 'p1']
+    stepAiBots(room, catalog, NOW)
+    expect(ms.clues.p2).toBeUndefined()
+  })
+})
+
+describe('P1.22 / P1.24 stuck rooms and late votes', () => {
+  it('P1.22: every failing seat gone, the timer deals one new round and bumps version once', () => {
+    const room = startedRoom('prompt_jury', 4)
+    const ms = modeState(room, 'prompt_jury')
+    ms.activePlayerId = 'p2' // the host cannot remove itself, so seat p2 in the hot seat
+    expect(act(room, 'p1', 'REMOVE_PLAYER', { targetPlayerId: 'p2' })).toEqual({})
+    expect(room.players.some((p) => p.id === ms.activePlayerId)).toBe(false)
+    const roundBefore = room.round
+    const versionBefore = room.version
+    expect(evaluateRoomTimeouts(room, catalog, ms.phaseEndsAt + 1)).toBe(true)
+    expect(room.round).toBe(roundBefore + 1)
+    expect(room.version).toBe(versionBefore + 1)
+    expect(room.status).toBe('playing')
+    expect(room.modeState).not.toBe(ms)
+    expect(room.players.every((p) => p.strikes === 0)).toBe(true)
+  })
+
+  it('P1.24: a late jury vote from the old round is rejected and leaves the new round alone', () => {
+    const room = startedRoom('prompt_jury', 4)
+    const hot = modeState(room, 'prompt_jury').activePlayerId
+    const jurors = room.players.filter((p) => p.id !== hot).map((p) => p.id)
+    const oldRound = room.round
+    act(room, jurors[0], 'JURY_VERDICT', { verdict: 'valid', round: oldRound })
+    act(room, jurors[1], 'JURY_VERDICT', { verdict: 'valid', round: oldRound })
+    expect(room.round).toBe(oldRound + 1)
+    const fresh = modeState(room, 'prompt_jury')
+    const version = room.version
+    expect(act(room, jurors[2], 'JURY_VERDICT', { verdict: 'strike', round: oldRound }).code).toBe('PHASE_MISMATCH')
+    expect(act(room, jurors[2], 'JURY_VERDICT', { verdict: 'strike' }).code).toBe('PHASE_MISMATCH')
+    expect(room.version).toBe(version)
+    expect(fresh.strikeVoterIds).toEqual([])
+    expect(fresh.validVoterIds).toEqual([])
   })
 })

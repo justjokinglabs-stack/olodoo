@@ -495,15 +495,23 @@ export function triggerStrikeForfeit(
   room: AuthoritativeRoomData,
   failingIds: string[],
   challenge: string,
-  mechanics: CatalogMechanics,
+  catalog: GameCatalog,
+  now: number,
 ) {
   // One strike per outcome: a repeat trigger during the forfeit (or after the match) is a no-op.
   if (room.status !== 'playing') return
   const validIds = failingIds.filter((id) => room.players.some((p) => p.id === id))
   if (validIds.length === 0) {
+    // Every failing seat left: nobody takes a strike, so deal the next round (or end the match).
+    if (survivingPlayers(room.players).length < 2) {
+      room.status = 'victory'
+      return
+    }
     room.round += 1
+    room.modeState = dealModeRound(room, catalog, now)
     return
   }
+  const mechanics = catalog.mechanics
 
   let nextElimOrder =
     Math.max(
@@ -744,22 +752,14 @@ export function stepAiBots(
   if (ms.kind === 'fake_olodo') {
     if (ms.phase === 'clue_circle') {
       for (const bot of aliveBots) {
-        const currentSpeakerId = ms.speakerOrder[ms.speakerIndex]
-        const humanHasSpoken = Object.keys(ms.clues).some(
-          (id) => !room.players.find((p) => p.id === id)?.isBot,
-        )
-        if (!ms.clues[bot.id] && (currentSpeakerId === bot.id || humanHasSpoken)) {
+        // Same rule as SUBMIT_CLUE: only the current speaker talks.
+        if (!ms.clues[bot.id] && ms.speakerOrder[ms.speakerIndex] === bot.id) {
           ms.clues[bot.id] = BOT_CLUE_BANK[crypto.randomInt(0, BOT_CLUE_BANK.length)]
-          if (ms.speakerOrder[ms.speakerIndex] === bot.id) {
-            ms.speakerIndex += 1
-          }
+          ms.speakerIndex += 1
           mutated = true
         }
       }
-      if (
-        mutated &&
-        (ms.speakerIndex >= ms.speakerOrder.length || Object.keys(ms.clues).length >= alive.length)
-      ) {
+      if (mutated && (ms.speakerIndex >= ms.speakerOrder.length || allAliveAnswered(alive, ms.clues))) {
         ms.phase = 'voting'
         ms.phaseEndsAt = now + 16000
       }
@@ -769,21 +769,15 @@ export function stepAiBots(
       if (allHumansVoted) {
         for (const bot of aliveBots) {
           if (!ms.votes[bot.id]) {
+            // A bot has no tell to go on, so it picks any other seat at random.
             const candidates = alive.filter((p) => p.id !== bot.id)
             if (candidates.length > 0) {
-              const pickImpostor =
-                bot.id !== ms.impostorId &&
-                crypto.randomInt(0, 100) < 65 &&
-                candidates.some((c) => c.id === ms.impostorId)
-              const chosen = pickImpostor
-                ? ms.impostorId
-                : candidates[crypto.randomInt(0, candidates.length)].id
-              ms.votes[bot.id] = chosen
+              ms.votes[bot.id] = candidates[crypto.randomInt(0, candidates.length)].id
               mutated = true
             }
           }
         }
-        if (Object.keys(ms.votes).length >= alive.length) {
+        if (allAliveAnswered(alive, ms.votes)) {
           resolveFakeOlodoVotes(room, ms, now)
           mutated = true
         }
@@ -836,7 +830,7 @@ export function stepAiBots(
         mutated = true
       }
     }
-    if (mutated && Object.keys(ms.submissions).length >= alive.length) {
+    if (mutated && allAliveAnswered(alive, ms.submissions)) {
       buildHivemindReveal(ms, alive)
     }
   } else if (ms.kind === 'fib_flame') {
@@ -847,7 +841,7 @@ export function stepAiBots(
           mutated = true
         }
       }
-      if (mutated && Object.keys(ms.bluffs).length >= alive.length) {
+      if (mutated && allAliveAnswered(alive, ms.bluffs)) {
         buildFibVoteCards(ms, alive, now)
       }
     } else if (ms.phase === 'vote_card') {
@@ -856,14 +850,15 @@ export function stepAiBots(
       if (allHumansVoted) {
         for (const bot of aliveBots) {
           if (!ms.votes[bot.id]) {
-            const validOpts = ms.options.filter((o) => o.authorId !== bot.id)
+            // A bot knows its own bluff text, not who wrote the others or which one is true.
+            const validOpts = ms.options.filter((o) => o.text !== ms.bluffs[bot.id])
             if (validOpts.length > 0) {
               ms.votes[bot.id] = validOpts[crypto.randomInt(0, validOpts.length)].optionId
               mutated = true
             }
           }
         }
-        if (Object.keys(ms.votes).length >= alive.length) {
+        if (allAliveAnswered(alive, ms.votes)) {
           finalizeFibReveal(room, ms)
           mutated = true
         }
@@ -872,10 +867,9 @@ export function stepAiBots(
   } else if (ms.kind === 'crossfire' && ms.phase === 'active') {
     if (now - (ms.lastBotTapAt ?? 0) >= 2600) {
       for (const bot of aliveBots) {
+        // shortcut: a bot cannot hear shouted directives, so it taps a random tile on its own console (may misfire); upgrade with a public directive feed (P3.01 decides if bots stay).
         const botTiles = ms.tilesByPlayer[bot.id] ?? []
-        const match = botTiles.find((tile) =>
-          Object.values(ms.directivesByPlayer).some((dir) => dir && dir.tileLabel === tile),
-        )
+        const match = botTiles.length > 0 ? botTiles[crypto.randomInt(0, botTiles.length)] : null
         if (match) {
           ms.lastBotTapAt = now
           applyRoomAction(
@@ -908,7 +902,7 @@ export function stepAiBots(
           applyRoomAction(
             room,
             bot.id,
-            { type: 'JURY_VERDICT', payload: { verdict: 'valid', hype: 'AI APPROVED' } },
+            { type: 'JURY_VERDICT', payload: { verdict: 'valid', hype: 'AI APPROVED', round: room.round } },
             catalog,
             now,
           )
@@ -975,7 +969,7 @@ function stepDueTimeout(room: AuthoritativeRoomData, catalog: GameCatalog, now: 
       room,
       [ms.holderId],
       `BOMB BLEW UP ON “${ms.categoryHint}”!`,
-      mechanics,
+      catalog, now
     )
     room.version += 1
     return true
@@ -1029,7 +1023,7 @@ function stepDueTimeout(room: AuthoritativeRoomData, catalog: GameCatalog, now: 
       room,
       unresolvedHolders.length > 0 ? [unresolvedHolders[0]] : [alive[0].id],
       'CROSSFIRE CONSOLE OVERLOAD!',
-      mechanics,
+      catalog, now
     )
     room.version += 1
     return true
@@ -1040,7 +1034,7 @@ function stepDueTimeout(room: AuthoritativeRoomData, catalog: GameCatalog, now: 
       room,
       [ms.activePlayerId],
       `RAN OUT OF TIME ON “${ms.challengeTitle}”!`,
-      mechanics,
+      catalog, now
     )
     room.version += 1
     return true
@@ -1265,9 +1259,9 @@ export function applyRoomAction(
         if (ms.phase === 'write_bluff') buildFibVoteCards(ms, alive, now)
         else if (ms.phase === 'vote_card') finalizeFibReveal(room, ms)
       } else if (ms.kind === 'bomb_link') {
-        triggerStrikeForfeit(room, [ms.holderId], 'AFK WHILE HOLDING THE BOMB!', mechanics)
+        triggerStrikeForfeit(room, [ms.holderId], 'AFK WHILE HOLDING THE BOMB!', catalog, now)
       } else if (ms.kind === 'word_jury' || ms.kind === 'prompt_jury') {
-        triggerStrikeForfeit(room, [ms.activePlayerId], 'AFK IN HOT SEAT!', mechanics)
+        triggerStrikeForfeit(room, [ms.activePlayerId], 'AFK IN HOT SEAT!', catalog, now)
       }
       pushGhostEvent(room, actor.name, 'SKIPPED AFK TIMER', now)
       room.version += 1
@@ -1531,7 +1525,7 @@ export function applyRoomAction(
           room,
           [playerId],
           `MISFIRED TILE “${tileLabel}” IN CROSSFIRE!`,
-          mechanics,
+          catalog, now
         )
         room.version += 1
         return {}
@@ -1569,6 +1563,8 @@ export function applyRoomAction(
     case 'JURY_VERDICT': {
       if (room.modeState.kind !== 'word_jury' && room.modeState.kind !== 'prompt_jury') return wrongPhase()
       const ms = room.modeState
+      // The vote names the round it was cast in, so a late vote cannot land on the next deal.
+      if (payload.round !== room.round) return wrongPhase()
       if (ms.activePlayerId === playerId) return reject('NOT_ALLOWED', 'You cannot judge your own turn!')
       const verdict = payload.verdict === 'valid' ? 'valid' : 'strike'
       const hype = sanitizeSafeText(String(payload.hype ?? ''), 24)
@@ -1598,7 +1594,7 @@ export function applyRoomAction(
           room,
           [ms.activePlayerId],
           `JURY CALLED OLODO ON “${ms.challengeTitle}”!`,
-          mechanics,
+          catalog, now
         )
       }
       room.version += 1
@@ -1617,7 +1613,7 @@ export function applyRoomAction(
             room,
             ms.pendingStrikeIds,
             ms.outcomeSummary || 'CAUGHT IN FAKE OLODO!',
-            mechanics,
+            catalog, now
           )
         } else {
           room.round += 1
@@ -1629,7 +1625,7 @@ export function applyRoomAction(
             room,
             ms.loneOlodoIds,
             'STRANDED AS A LONE OLODO IN HIVEMIND!',
-            mechanics,
+            catalog, now
           )
         } else {
           room.round += 1
@@ -1641,7 +1637,7 @@ export function applyRoomAction(
             room,
             ms.failingIds,
             'ZERO BLUFF VOTES IN FIB & FLAME!',
-            mechanics,
+            catalog, now
           )
         } else {
           room.round += 1

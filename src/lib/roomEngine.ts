@@ -1686,7 +1686,7 @@ export function hydrateRoomDoc(doc: Record<string, unknown>): AuthoritativeRoomD
   }
 }
 
-export function serializeRoomForDb(room: AuthoritativeRoomData) {
+export function serializeRoomForDb(room: AuthoritativeRoomData, now = Date.now()) {
   return {
     roomCode: room.roomCode,
     status: room.status,
@@ -1702,6 +1702,6 @@ export function serializeRoomForDb(room: AuthoritativeRoomData) {
       __forfeit: room.forfeit,
       __ghostFeed: room.ghostFeed ?? [],
     },
-    lastActivityAt: new Date().toISOString(),
+    lastActivityAt: new Date(now).toISOString(),
   }
 }

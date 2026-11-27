@@ -1,0 +1,168 @@
+import { describe, expect, it } from 'vitest'
+import type { GameCatalog } from '@/types/olodo'
+import { memoryRoomRepo, type RoomRepo } from './roomStore'
+import {
+  applyAction,
+  getRoomState,
+  hostRoom,
+  joinRoom,
+  RoomBusyError,
+  RoomError,
+  type SeatResult,
+} from './roomService'
+
+const T0 = 1_000_000
+
+const catalog: GameCatalog = {
+  prompts: [],
+  stems: [],
+  partyPacks: [],
+  mechanics: {
+    quickFireSeconds: 5,
+    socialSkillsSeconds: 10,
+    multiAnswerSeconds: 5,
+    bluffInputSeconds: 20,
+    hivemindSeconds: 7,
+    bombMinFuseSeconds: 16,
+    bombMaxFuseSeconds: 28,
+    defaultStrikeThreshold: 3,
+    maxPartyDevices: 10,
+    juryConsensusMode: 'majority',
+    enableOnScreenTimer: true,
+    enableForfeitRandomizer: true,
+    enableAudioHaptics: true,
+    strictSafePlayMode: true,
+    safeForfeits: ['Do a dramatic gasp.'],
+  },
+  auditLogs: [],
+  generatedAt: new Date(T0).toISOString(),
+}
+
+/** Wraps a repo to count compare-and-set conflicts. */
+function countingConflicts(repo: RoomRepo) {
+  const counts = { conflicts: 0, writes: 0 }
+  const wrapped: RoomRepo = {
+    ...repo,
+    async updateIfVersion(...args) {
+      const ok = await repo.updateIfVersion(...args)
+      counts.writes += 1
+      if (!ok) counts.conflicts += 1
+      return ok
+    },
+  }
+  return { repo: wrapped, counts }
+}
+
+const host = (repo: RoomRepo, now = T0, playerName = 'Host') =>
+  hostRoom(repo, now, { body: { intent: 'host', playerName }, strikeThreshold: 3 })
+
+const join = (repo: RoomRepo, roomCode: string, playerName: string, now = T0) =>
+  joinRoom(repo, catalog, now, { intent: 'join', roomCode, playerName })
+
+const creds = (seat: SeatResult) => ({
+  playerId: seat.session.playerId,
+  secret: seat.session.playerSecret,
+})
+
+const act = (repo: RoomRepo, seat: SeatResult, type: string, now = T0, payload = {}) =>
+  applyAction(repo, catalog, now, {
+    roomCode: seat.session.roomCode,
+    body: { type, payload, playerId: seat.session.playerId, playerSecret: seat.session.playerSecret },
+  })
+
+const stored = async (repo: RoomRepo, code: string) => (await repo.findByCode(code))!.room
+
+describe('compare-and-set room writes (P1.07)', () => {
+  it('two interleaved joins both end up seated', async () => {
+    const base = memoryRoomRepo()
+    const h = await host(base)
+    const { repo, counts } = countingConflicts(base)
+
+    // Both joins load version 1 before either writes; the loser must reload and retry.
+    const [a, b] = await Promise.all([
+      join(repo, h.session.roomCode, 'Ada'),
+      join(repo, h.session.roomCode, 'Bayo'),
+    ])
+
+    expect(counts.conflicts).toBeGreaterThanOrEqual(1)
+    const room = await stored(base, h.session.roomCode)
+    expect(room.players.map((p) => p.name).sort()).toEqual(['Ada', 'Bayo', 'Host'])
+    expect(Object.keys(room.playerSecrets).sort()).toEqual(
+      [h.session.playerId, a.session.playerId, b.session.playerId].sort(),
+    )
+    expect(room.version).toBe(3)
+  })
+
+  it('an action racing a join keeps both', async () => {
+    const base = memoryRoomRepo()
+    const h = await host(base)
+    const { repo, counts } = countingConflicts(base)
+
+    await Promise.all([act(repo, h, 'TOGGLE_READY'), join(repo, h.session.roomCode, 'Ada')])
+
+    expect(counts.conflicts).toBeGreaterThanOrEqual(1)
+    const room = await stored(base, h.session.roomCode)
+    expect(room.players.map((p) => p.name)).toEqual(['Host', 'Ada'])
+    expect(room.players[0].isReady).toBe(false)
+  })
+
+  it('four straight conflicts give RoomBusyError (503, retryable)', async () => {
+    const base = memoryRoomRepo()
+    const h = await host(base)
+    let attempts = 0
+    const alwaysConflicts: RoomRepo = {
+      ...base,
+      async updateIfVersion() {
+        attempts += 1
+        return false
+      },
+    }
+
+    const failure = await join(alwaysConflicts, h.session.roomCode, 'Ada').catch((e: unknown) => e)
+    expect(failure).toBeInstanceOf(RoomBusyError)
+    expect(failure).toMatchObject({ status: 503, code: 'BUSY', retryable: true })
+    expect(attempts).toBe(4)
+  })
+
+  it('hosting retries with a new code when the code is taken', async () => {
+    const base = memoryRoomRepo()
+    let creates = 0
+    const clashOnce: RoomRepo = {
+      ...base,
+      async create(room, now) {
+        creates += 1
+        return creates === 1 ? false : base.create(room, now)
+      },
+    }
+
+    const h = await host(clashOnce)
+    expect(creates).toBe(2)
+    expect((await stored(base, h.session.roomCode)).players[0].name).toBe('Host')
+  })
+
+  it('reads that change nothing do not write', async () => {
+    const base = memoryRoomRepo()
+    const h = await host(base)
+    const { repo, counts } = countingConflicts(base)
+
+    await getRoomState(repo, catalog, T0 + 1000, { roomCode: h.session.roomCode, credentials: creds(h) })
+    expect(counts.writes).toBe(0)
+  })
+
+  it('rejects unknown rooms, bad seats and bad bodies with stable codes', async () => {
+    const repo = memoryRoomRepo()
+    const h = await host(repo)
+    const code = h.session.roomCode
+
+    await expect(join(repo, 'ZZZZ', 'Ada')).rejects.toMatchObject({ status: 404, code: 'ROOM_NOT_FOUND' })
+    await expect(join(repo, code, '   ')).rejects.toMatchObject({ status: 400, code: 'INVALID_REQUEST' })
+    await expect(
+      getRoomState(repo, catalog, T0, { roomCode: code, credentials: { playerId: h.session.playerId, secret: 'nope' } }),
+    ).rejects.toMatchObject({ status: 401, code: 'TOKEN_INVALID' })
+    await expect(act(repo, h, 'not an action')).rejects.toMatchObject({ status: 400 })
+
+    const rejected = await act(repo, h, 'START_MATCH').catch((e: unknown) => e)
+    expect(rejected).toBeInstanceOf(RoomError)
+    expect(rejected).toMatchObject({ status: 422, room: { roomCode: code } })
+  })
+})

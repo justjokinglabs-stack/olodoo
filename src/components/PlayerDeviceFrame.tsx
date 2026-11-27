@@ -264,12 +264,12 @@ export function PlayerDeviceFrame({
           body: JSON.stringify({ intent: 'host', playerName, activeMode }),
         })
         const data = (await res.json()) as {
-          error?: string
+          error?: { message?: string }
           session?: RoomSessionCredentials
           room?: ProjectedRoomState
         }
         if (!res.ok || !data.session || !data.room) {
-          setPartyError(data.error ?? 'Could not create room.')
+          setPartyError(data.error?.message ?? 'Could not create room.')
           return
         }
         window.sessionStorage.setItem(storageKey, JSON.stringify(data.session))
@@ -297,12 +297,12 @@ export function PlayerDeviceFrame({
           body: JSON.stringify({ intent: 'join', playerName, roomCode }),
         })
         const data = (await res.json()) as {
-          error?: string
+          error?: { message?: string }
           session?: RoomSessionCredentials
           room?: ProjectedRoomState
         }
         if (!res.ok || !data.session || !data.room) {
-          setPartyError(data.error ?? 'Could not join room.')
+          setPartyError(data.error?.message ?? 'Could not join room.')
           return
         }
         window.sessionStorage.setItem(storageKey, JSON.stringify(data.session))
@@ -351,12 +351,12 @@ export function PlayerDeviceFrame({
             payload,
           }),
         })
-        const data = (await res.json()) as { error?: string; room?: ProjectedRoomState }
+        const data = (await res.json()) as { error?: { message?: string }; room?: ProjectedRoomState }
         if (data.room) {
           setRoomState(data.room)
         }
-        if (!res.ok && data.error) {
-          setPartyError(data.error)
+        if (!res.ok && data.error?.message) {
+          setPartyError(data.error.message)
         } else {
           notifyChannel(session.roomCode)
         }

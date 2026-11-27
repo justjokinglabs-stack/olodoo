@@ -1,0 +1,305 @@
+import type {
+  GameCatalog,
+  LinkedGameMode,
+  ProjectedRoomState,
+  RoomPlayer,
+  RoomSessionCredentials,
+} from '@/types/olodo'
+import {
+  applyRoomAction,
+  createPlayerId,
+  createPlayerSecret,
+  evaluateRoomTimeouts,
+  generateRoomCode,
+  projectRoomForPlayer,
+  projectRoomForStage,
+  sanitizeSafeText,
+  stepAiBots,
+  type AuthoritativeRoomData,
+} from './roomEngine'
+import type { RoomRepo } from './roomStore'
+
+/** A failure with an HTTP status and a stable code from the API contract (ARCHITECTURE "API v1"). */
+export class RoomError extends Error {
+  constructor(
+    readonly status: number,
+    readonly code: string,
+    message: string,
+    readonly room?: ProjectedRoomState,
+    readonly retryable = false,
+  ) {
+    super(message)
+  }
+}
+
+export class RoomBusyError extends RoomError {
+  constructor() {
+    super(503, 'BUSY', 'The room is busy right now. Try again.', undefined, true)
+  }
+}
+
+const invalid = (message: string) => new RoomError(400, 'INVALID_REQUEST', message)
+
+const MAX_RETRIES = 3
+
+/**
+ * Loads the room, runs `fn` and saves the result with a compare-and-set on `version`.
+ * `fn` says whether to write. On a version conflict the room is reloaded and `fn` re-run,
+ * up to 3 more times, then RoomBusyError (503).
+ */
+export async function mutateRoom<T>(
+  repo: RoomRepo,
+  roomCode: string,
+  now: number,
+  fn: (room: AuthoritativeRoomData) => { write: boolean; result: T },
+): Promise<T> {
+  for (let attempt = 0; attempt <= MAX_RETRIES; attempt += 1) {
+    const stored = await repo.findByCode(roomCode)
+    if (!stored) {
+      throw new RoomError(
+        404,
+        'ROOM_NOT_FOUND',
+        `Room ${roomCode} was not found. Check the code on the host's screen.`,
+      )
+    }
+    const expectedVersion = stored.room.version
+    const { write, result } = fn(stored.room)
+    if (!write) return result
+    if (await repo.updateIfVersion(stored.id, expectedVersion, stored.room, now)) return result
+  }
+  throw new RoomBusyError()
+}
+
+const LINKED_MODES: LinkedGameMode[] = [
+  'fake_olodo',
+  'bomb_link',
+  'hivemind',
+  'fib_flame',
+  'crossfire',
+  'word_jury',
+  'prompt_jury',
+]
+
+const AVATAR_COLORS: RoomPlayer['color'][] = ['amber', 'teal', 'coral', 'lemon', 'violet', 'blue']
+
+function parsePlayerName(raw: unknown): string {
+  const name = typeof raw === 'string' ? sanitizeSafeText(raw, 18) : ''
+  if (!name) throw invalid('Enter a player nickname (1–18 characters).')
+  return name
+}
+
+function newSeat(id: string, name: string, index: number, now: number): RoomPlayer {
+  return {
+    id,
+    name,
+    color: AVATAR_COLORS[index % AVATAR_COLORS.length],
+    strikes: 0,
+    score: 0,
+    eliminated: false,
+    eliminatedOrder: null,
+    isHost: index === 0,
+    isReady: true,
+    lastSeenAt: now,
+  }
+}
+
+export interface Credentials {
+  playerId: string
+  secret: string
+}
+
+function seatFor(room: AuthoritativeRoomData, creds: Credentials | null): string | null {
+  if (!creds?.playerId || !creds.secret) return null
+  return room.playerSecrets[creds.playerId] === creds.secret ? creds.playerId : null
+}
+
+function requireSeat(room: AuthoritativeRoomData, creds: Credentials | null): string {
+  const playerId = seatFor(room, creds)
+  if (!playerId) {
+    throw new RoomError(401, 'TOKEN_INVALID', 'This seat is no longer valid. Join the room again.')
+  }
+  return playerId
+}
+
+export interface SeatResult {
+  session: RoomSessionCredentials
+  room: ProjectedRoomState
+}
+
+export async function hostRoom(
+  repo: RoomRepo,
+  now: number,
+  input: { body: Record<string, unknown>; strikeThreshold: number },
+): Promise<SeatResult> {
+  const playerName = parsePlayerName(input.body.playerName)
+  const activeMode = LINKED_MODES.find((m) => m === input.body.activeMode) ?? 'fake_olodo'
+  const hostId = createPlayerId()
+  const playerSecret = createPlayerSecret()
+  const room: AuthoritativeRoomData = {
+    roomCode: '',
+    status: 'lobby',
+    activeMode,
+    hostPlayerId: hostId,
+    strikeThreshold: input.strikeThreshold,
+    round: 1,
+    version: 1,
+    players: [newSeat(hostId, playerName, 0, now)],
+    playerSecrets: { [hostId]: playerSecret },
+    forfeit: null,
+    ghostFeed: [],
+    modeState: { kind: 'idle' },
+  }
+
+  // Insert and retry on a code clash: a find-then-create check races other hosts.
+  for (let attempt = 0; attempt < 5; attempt += 1) {
+    room.roomCode = generateRoomCode()
+    if (await repo.create(room, now)) {
+      return {
+        session: { roomCode: room.roomCode, playerId: hostId, playerSecret, playerName },
+        room: projectRoomForPlayer(room, hostId, now),
+      }
+    }
+  }
+  throw new RoomBusyError()
+}
+
+export async function joinRoom(
+  repo: RoomRepo,
+  catalog: GameCatalog,
+  now: number,
+  body: Record<string, unknown>,
+): Promise<SeatResult> {
+  const playerName = parsePlayerName(body.playerName)
+  const roomCode = (typeof body.roomCode === 'string' ? body.roomCode : '')
+    .replace(/[^a-zA-Z0-9]/g, '')
+    .toUpperCase()
+    .slice(0, 6)
+  if (roomCode.length < 4) throw invalid('Enter a valid 4-character Room Code.')
+  const creds = {
+    playerId: typeof body.playerId === 'string' ? body.playerId : '',
+    secret: typeof body.playerSecret === 'string' ? body.playerSecret : '',
+  }
+
+  return mutateRoom(repo, roomCode, now, (room) => {
+    const existingId = seatFor(room, creds)
+    if (existingId) {
+      return {
+        write: false,
+        result: {
+          session: {
+            roomCode: room.roomCode,
+            playerId: existingId,
+            playerSecret: creds.secret,
+            playerName: room.players.find((p) => p.id === existingId)?.name ?? playerName,
+          },
+          room: projectRoomForPlayer(room, existingId, now),
+        },
+      }
+    }
+
+    const max = catalog.mechanics.maxPartyDevices
+    if (room.players.length >= max) {
+      throw new RoomError(409, 'ROOM_FULL', `Room ${roomCode} is full (${max} devices max).`)
+    }
+    const taken = room.players.some((p) => p.name.toLowerCase() === playerName.toLowerCase())
+    const name = taken ? `${playerName} ${room.players.length + 1}` : playerName
+    const playerId = createPlayerId()
+    const playerSecret = createPlayerSecret()
+    room.playerSecrets[playerId] = playerSecret
+    room.players.push(newSeat(playerId, name, room.players.length, now))
+    room.version += 1
+    return {
+      write: true,
+      result: {
+        session: { roomCode: room.roomCode, playerId, playerSecret, playerName: name },
+        room: projectRoomForPlayer(room, playerId, now),
+      },
+    }
+  })
+}
+
+export async function getRoomState(
+  repo: RoomRepo,
+  catalog: GameCatalog,
+  now: number,
+  input: { roomCode: string; credentials: Credentials | null },
+): Promise<{ room: ProjectedRoomState }> {
+  if (!input.credentials?.playerId || !input.credentials.secret) {
+    throw new RoomError(401, 'TOKEN_INVALID', 'Missing player session credentials.')
+  }
+  return mutateRoom(repo, input.roomCode, now, (room) => {
+    const playerId = requireSeat(room, input.credentials)
+    const actor = room.players.find((p) => p.id === playerId)
+    if (actor) actor.lastSeenAt = now
+    const changed = evaluateRoomTimeouts(room, catalog, now)
+    return { write: changed, result: { room: projectRoomForPlayer(room, playerId, now) } }
+  })
+}
+
+function parseAction(body: Record<string, unknown>) {
+  const type = typeof body.type === 'string' && /^[A-Z_]{1,40}$/.test(body.type) ? body.type : ''
+  if (!type) throw invalid('Missing or invalid action type.')
+  const raw = body.payload ?? {}
+  if (typeof raw !== 'object' || Array.isArray(raw)) throw invalid('Action payload must be an object.')
+  return { type, payload: raw as Record<string, unknown> }
+}
+
+export async function applyAction(
+  repo: RoomRepo,
+  catalog: GameCatalog,
+  now: number,
+  input: { roomCode: string; body: Record<string, unknown> },
+): Promise<{ room: ProjectedRoomState }> {
+  const action = parseAction(input.body)
+  const creds = {
+    playerId: typeof input.body.playerId === 'string' ? input.body.playerId : '',
+    secret: typeof input.body.playerSecret === 'string' ? input.body.playerSecret : '',
+  }
+  return mutateRoom(repo, input.roomCode, now, (room) => {
+    const playerId = requireSeat(room, creds)
+    evaluateRoomTimeouts(room, catalog, now)
+    const outcome = applyRoomAction(room, playerId, action, catalog, now)
+    if (outcome.error) {
+      // P1.09 adds a stable `code` to engine rejections; until then they share one.
+      const code = 'code' in outcome && typeof outcome.code === 'string' ? outcome.code : 'ACTION_REJECTED'
+      throw new RoomError(422, code, outcome.error, projectRoomForPlayer(room, playerId, now))
+    }
+    // Let bots react straight away to human actions (clues, votes, consensus).
+    stepAiBots(room, catalog, now)
+    return { write: true, result: { room: projectRoomForPlayer(room, playerId, now) } }
+  })
+}
+
+export async function getStage(
+  repo: RoomRepo,
+  catalog: GameCatalog,
+  now: number,
+  roomCode: string,
+): Promise<{ room: ProjectedRoomState }> {
+  return mutateRoom(repo, roomCode, now, (room) => {
+    const changed = evaluateRoomTimeouts(room, catalog, now)
+    return { write: changed, result: { room: projectRoomForStage(room, now) } }
+  })
+}
+
+export async function readJsonBody(request: Request): Promise<Record<string, unknown>> {
+  let body: unknown = null
+  try {
+    body = await request.json()
+  } catch {
+    // fall through to the 400 below
+  }
+  if (!body || typeof body !== 'object' || Array.isArray(body)) throw invalid('Invalid JSON body.')
+  return body as Record<string, unknown>
+}
+
+/** Runs a route body and turns a RoomError into `{ error: { code, message, retryable }, room? }`. */
+export async function respond(run: () => Promise<unknown>): Promise<Response> {
+  try {
+    return Response.json(await run())
+  } catch (err) {
+    if (!(err instanceof RoomError)) throw err
+    const { status, code, message, retryable, room } = err
+    return Response.json({ error: { code, message, retryable }, ...(room && { room }) }, { status })
+  }
+}

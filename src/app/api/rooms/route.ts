@@ -1,6 +1,8 @@
 import { NextResponse } from 'next/server'
 import { getPayloadClient } from '@/lib/payload'
-import { getCachedGameCatalog, listRecentActiveRooms } from '@/lib/catalog'
+import { clampStrikeThreshold } from '@/lib/gameLimits'
+import { getServerCatalog } from '@/lib/serverCatalog'
+import { listRecentActiveRooms } from '@/lib/studioData'
 import {
   createPlayerId,
   createPlayerSecret,
@@ -42,7 +44,7 @@ export async function POST(request: Request) {
   }
 
   const payload = await getPayloadClient()
-  const catalog = await getCachedGameCatalog()
+  const catalog = await getServerCatalog()
   const now = Date.now()
 
   if (intent === 'host') {
@@ -78,7 +80,7 @@ export async function POST(request: Request) {
       status: 'lobby',
       activeMode,
       hostPlayerId: hostId,
-      strikeThreshold: catalog.mechanics.defaultStrikeThreshold,
+      strikeThreshold: clampStrikeThreshold(catalog.mechanics.defaultStrikeThreshold),
       round: 1,
       version: 1,
       players: [

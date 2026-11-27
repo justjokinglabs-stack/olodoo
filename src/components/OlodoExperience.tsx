@@ -3,18 +3,17 @@
 import { useEffect, useState } from 'react'
 import { Icon, LINKED_MODE_CATALOG } from './ArcadePrimitives'
 import { PlayerDeviceFrame, type ExternalJoinCommand } from './PlayerDeviceFrame'
-import { OpsStudio } from './OpsStudio'
 import { TvStageView } from './TvStageView'
 import type {
-  GameCatalog,
   LinkedGameMode,
   ProjectedRoomState,
+  PublicCatalog,
   RoomSessionCredentials,
 } from '@/types/olodo'
 
-type ExperienceMode = 'solo' | 'linkedStage' | 'tvStage' | 'admin'
+type ExperienceMode = 'solo' | 'linkedStage' | 'tvStage'
 
-export function OlodoExperience({ catalog }: { catalog: GameCatalog }) {
+export function OlodoExperience({ catalog }: { catalog: PublicCatalog }) {
   const [experience, setExperience] = useState<ExperienceMode>('solo')
   const [stageCount, setStageCount] = useState<3 | 4>(3)
   const [quickMode, setQuickMode] = useState<LinkedGameMode>('fake_olodo')
@@ -30,6 +29,8 @@ export function OlodoExperience({ catalog }: { catalog: GameCatalog }) {
     if (code.length >= 4) {
       setUrlRoomCode(code)
     }
+    // /studio links here to open the multi-phone lab.
+    if (params.get('lab') === '1') setExperience('linkedStage')
   }, [])
 
   const autoLinkDemoStage = async (modeToStart: LinkedGameMode, autoStartMatch = true) => {
@@ -122,19 +123,6 @@ export function OlodoExperience({ catalog }: { catalog: GameCatalog }) {
     }
   }
 
-  if (experience === 'admin') {
-    return (
-      <OpsStudio
-        catalog={catalog}
-        onExit={() => setExperience('solo')}
-        onLaunchLinkedStage={() => {
-          setExperience('linkedStage')
-          void autoLinkDemoStage(quickMode, true)
-        }}
-      />
-    )
-  }
-
   const stageNames = ['Tobi', 'Sarah', 'Kwame', 'Maya']
 
   return (
@@ -160,9 +148,6 @@ export function OlodoExperience({ catalog }: { catalog: GameCatalog }) {
           onClick={() => setExperience('tvStage')}
         >
           TV STAGE
-        </button>
-        <button type="button" onClick={() => setExperience('admin')}>
-          OPS STUDIO ↗
         </button>
       </div>
 

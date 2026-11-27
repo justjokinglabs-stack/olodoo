@@ -9,6 +9,7 @@ import {
   Sticker,
 } from './ArcadePrimitives'
 import { playArcadeSfx } from '@/lib/arcadeAudio'
+import { STRIKE_THRESHOLD_OPTIONS } from '@/lib/gameLimits'
 import type {
   LinkedGameMode,
   ProjectedBombLinkState,
@@ -378,7 +379,7 @@ export function LinkedRoomScreen({
                 <small>{room.strikeThreshold} STRIKES TO ELIMINATE</small>
               </div>
               <div className="strike-select compact">
-                {[1, 2, 3, 4, 5].map((x) => (
+                {STRIKE_THRESHOLD_OPTIONS.map((x) => (
                   <button
                     type="button"
                     key={x}

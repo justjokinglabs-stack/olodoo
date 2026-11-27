@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server'
 import { getPayloadClient } from '@/lib/payload'
-import { getCachedGameCatalog } from '@/lib/catalog'
+import { getServerCatalog } from '@/lib/serverCatalog'
 import {
   evaluateRoomTimeouts,
   hydrateRoomDoc,
@@ -46,7 +46,7 @@ export async function GET(
   if (actor) {
     actor.lastSeenAt = now
   }
-  const catalog = await getCachedGameCatalog()
+  const catalog = await getServerCatalog()
   const mutated = evaluateRoomTimeouts(room, catalog, now)
   if (mutated) {
     await payload.update({

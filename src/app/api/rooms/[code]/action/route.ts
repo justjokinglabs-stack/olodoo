@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server'
 import { getPayloadClient } from '@/lib/payload'
-import { getCachedGameCatalog } from '@/lib/catalog'
+import { getServerCatalog } from '@/lib/serverCatalog'
 import {
   applyRoomAction,
   evaluateRoomTimeouts,
@@ -56,7 +56,7 @@ export async function POST(
   }
 
   const now = Date.now()
-  const catalog = await getCachedGameCatalog()
+  const catalog = await getServerCatalog()
   evaluateRoomTimeouts(room, catalog, now)
 
   const result = applyRoomAction(

@@ -9,7 +9,8 @@ const isPayloadAdmin: Access = ({ req }) => req.user?.collection === 'admins'
 export const PartyPacks: CollectionConfig = {
   slug: 'party-packs',
   access: {
-    read: () => true,
+    // Packs hold secret words and true answers; the game reads them server-side (D-016).
+    read: isPayloadAdmin,
     create: isPayloadAdmin,
     update: isPayloadAdmin,
     delete: isPayloadAdmin,

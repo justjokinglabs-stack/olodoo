@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { GameCatalog, LinkedGameMode, RoomPlayer } from '@/types/olodo'
 import {
   applyRoomAction,
+  dealModeRound,
   evaluateRoomTimeouts,
   hydrateRoomDoc,
   projectRoomForPlayer,
@@ -353,6 +354,59 @@ describe('elimination and victory', () => {
     expect(room.players.find((p) => p.id === hot)!.eliminated).toBe(true)
     act(room, juror, 'RESOLVE_FORFEIT')
     expect(room.status).toBe('victory')
+  })
+})
+
+describe('content deck', () => {
+  const words = ['JOLLOF', 'SUYA', 'PLANTAIN', 'AMALA', 'MOI MOI']
+  const fivePacks = words.map((word, i) =>
+    pack('fake_olodo', { id: `fo-${i}`, code: `FO-${i}`, secretWord: word, decoyOptions: [word] }),
+  )
+  const deckCatalog: GameCatalog = { ...catalog, partyPacks: fivePacks }
+
+  const startWith = (cat: GameCatalog) => {
+    const room = makeRoom('fake_olodo')
+    expect(applyRoomAction(room, 'p1', { type: 'START_MATCH' }, cat, NOW)).toEqual({})
+    return room
+  }
+  const nextWord = (room: AuthoritativeRoomData, cat: GameCatalog) => {
+    room.round += 1
+    room.modeState = dealModeRound(room, cat, NOW)
+    return modeState(room, 'fake_olodo').secretWord
+  }
+
+  it('50 started rooms give at least 3 different round-1 secret words', () => {
+    const firsts = new Set(
+      Array.from({ length: 50 }, () => modeState(startWith(deckCatalog), 'fake_olodo').secretWord),
+    )
+    expect(firsts.size).toBeGreaterThanOrEqual(3)
+  })
+
+  it('one room draws all 5 packs once before any repeat, and never twice in a row', () => {
+    const room = startWith(deckCatalog)
+    const dealt = [modeState(room, 'fake_olodo').secretWord]
+    // 40 reshuffles: without the no-repeat rule a back-to-back repeat is near certain.
+    for (let i = 1; i < 200; i += 1) dealt.push(nextWord(room, deckCatalog))
+    for (let start = 0; start < 200; start += 5) {
+      expect(new Set(dealt.slice(start, start + 5)).size).toBe(5)
+    }
+    for (let i = 1; i < 200; i += 1) expect(dealt[i]).not.toBe(dealt[i - 1])
+  })
+
+  it('a deck whose packs were removed or deactivated still deals what is left', () => {
+    const room = startWith(deckCatalog)
+    const left: GameCatalog = {
+      ...catalog,
+      partyPacks: [{ ...fivePacks[3], active: false }, fivePacks[4]],
+    }
+    for (let i = 0; i < 6; i += 1) expect(nextWord(room, left)).toBe('MOI MOI')
+  })
+
+  it('the first hot seat in a jury mode is random', () => {
+    const firsts = new Set(
+      Array.from({ length: 50 }, () => modeState(startedRoom('word_jury'), 'word_jury').activePlayerId),
+    )
+    expect(firsts.size).toBeGreaterThan(1)
   })
 })
 

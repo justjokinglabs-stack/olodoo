@@ -161,6 +161,13 @@ export type ServerModeState =
   | ServerJuryModeState
   | { kind: 'idle' }
 
+/** Per-match content order (D-017): shuffled content ids, the next draw, and the hot-seat offset. */
+export interface RoomDeck {
+  ids: string[]
+  cursor: number
+  seatOffset: number
+}
+
 export interface AuthoritativeRoomData {
   roomCode: string
   status: 'lobby' | 'playing' | 'forfeit' | 'victory'
@@ -174,6 +181,7 @@ export interface AuthoritativeRoomData {
   forfeit: ForfeitPayload | null
   ghostFeed: GhostFeedItem[]
   modeState: ServerModeState
+  deck?: RoomDeck
 }
 
 function survivingPlayers(players: RoomPlayer[]): RoomPlayer[] {
@@ -190,6 +198,33 @@ function shuffle<T>(items: T[]): T[] {
     copy[j] = tmp
   }
   return copy
+}
+
+function matchDeck(room: AuthoritativeRoomData): RoomDeck {
+  room.deck ??= {
+    ids: [],
+    cursor: 0,
+    seatOffset: crypto.randomInt(0, Math.max(1, room.players.length)),
+  }
+  return room.deck
+}
+
+/** Draws the next item of `pool` from the room's deck, reshuffling when the deck runs out. */
+function drawFromDeck<T extends { id: string }>(room: AuthoritativeRoomData, pool: T[]): T | undefined {
+  if (pool.length === 0) return undefined
+  const deck = matchDeck(room)
+  const lastDealt = deck.ids[deck.cursor - 1]
+  for (;;) {
+    while (deck.cursor < deck.ids.length) {
+      // Content removed or deactivated since the shuffle is skipped.
+      const item = pool.find((p) => p.id === deck.ids[deck.cursor])
+      deck.cursor += 1
+      if (item) return item
+    }
+    deck.ids = shuffle(pool.map((p) => p.id))
+    deck.cursor = 0
+    if (deck.ids.length > 1 && deck.ids[0] === lastDealt) deck.ids.push(deck.ids.shift()!)
+  }
 }
 
 function normalizeAnswer(raw: string): string {
@@ -221,7 +256,7 @@ export function dealModeRound(
   if (mode === 'fake_olodo') {
     const packs = catalog.partyPacks.filter((p) => p.gameMode === 'fake_olodo' && p.active)
     const pack: CatalogPartyPack =
-      packs[(room.round - 1) % Math.max(1, packs.length)] ?? {
+      drawFromDeck(room, packs) ?? {
         id: 'fallback-fo',
         code: 'FO-001',
         slug: 'fo-001',
@@ -266,7 +301,7 @@ export function dealModeRound(
 
   if (mode === 'bomb_link') {
     const packs = catalog.partyPacks.filter((p) => p.gameMode === 'bomb_link' && p.active)
-    const pack = packs[(room.round - 1) % Math.max(1, packs.length)]
+    const pack = drawFromDeck(room, packs)
     const holder = alive[crypto.randomInt(0, alive.length)] ?? alive[0]
     const minMs = Math.max(12, mechanics.bombMinFuseSeconds) * 1000
     const maxMs = Math.max(minMs + 5000, mechanics.bombMaxFuseSeconds * 1000)
@@ -294,7 +329,7 @@ export function dealModeRound(
 
   if (mode === 'hivemind') {
     const packs = catalog.partyPacks.filter((p) => p.gameMode === 'hivemind' && p.active)
-    const pack = packs[(room.round - 1) % Math.max(1, packs.length)]
+    const pack = drawFromDeck(room, packs)
     const seconds = Math.max(6, pack?.timerSeconds ?? mechanics.hivemindSeconds)
 
     return {
@@ -314,7 +349,7 @@ export function dealModeRound(
 
   if (mode === 'fib_flame') {
     const packs = catalog.partyPacks.filter((p) => p.gameMode === 'fib_flame' && p.active)
-    const pack = packs[(room.round - 1) % Math.max(1, packs.length)]
+    const pack = drawFromDeck(room, packs)
     const isGroupRoast = pack?.truthAnswer === 'GROUP_ROAST' || !pack?.truthAnswer
 
     return {
@@ -336,7 +371,7 @@ export function dealModeRound(
 
   if (mode === 'crossfire') {
     const packs = catalog.partyPacks.filter((p) => p.gameMode === 'crossfire' && p.active)
-    const pack = packs[(room.round - 1) % Math.max(1, packs.length)]
+    const pack = drawFromDeck(room, packs)
     const rawPairs =
       pack && pack.crossfirePairs.length >= 4
         ? pack.crossfirePairs
@@ -411,8 +446,8 @@ export function dealModeRound(
   if (mode === 'word_jury') {
     const stems: CatalogStem[] = catalog.stems.filter((s) => s.active)
     const cursor = room.round - 1
-    const stem = stems[cursor % Math.max(1, stems.length)]
-    const activePlayer = alive[cursor % alive.length] ?? alive[0]
+    const stem = drawFromDeck(room, stems)
+    const activePlayer = alive[(cursor + matchDeck(room).seatOffset) % alive.length] ?? alive[0]
     const letters = stem ? `${stem.letters}-` : 'STR-'
 
     return {
@@ -433,8 +468,8 @@ export function dealModeRound(
   // prompt_jury
   const prompts: CatalogPrompt[] = catalog.prompts.filter((p) => p.active)
   const cursor = room.round - 1
-  const card = prompts[cursor % Math.max(1, prompts.length)]
-  const activePlayer = alive[cursor % alive.length] ?? alive[0]
+  const card = drawFromDeck(room, prompts)
+  const activePlayer = alive[(cursor + matchDeck(room).seatOffset) % alive.length] ?? alive[0]
 
   return {
     kind: 'prompt_jury',
@@ -1145,6 +1180,7 @@ export function applyRoomAction(
         eliminated: false,
         eliminatedOrder: null,
       }))
+      room.deck = undefined
       room.modeState = dealModeRound(room, catalog, now)
       room.version += 1
       return {}
@@ -1685,6 +1721,7 @@ export function hydrateRoomDoc(doc: Record<string, unknown>): AuthoritativeRoomD
     forfeit,
     ghostFeed,
     modeState: innerMode,
+    deck: modeObj.__deck && typeof modeObj.__deck === 'object' ? (modeObj.__deck as RoomDeck) : undefined,
   }
 }
 
@@ -1703,6 +1740,7 @@ export function serializeRoomForDb(room: AuthoritativeRoomData) {
       inner: room.modeState,
       __forfeit: room.forfeit,
       __ghostFeed: room.ghostFeed ?? [],
+      __deck: room.deck,
     },
     lastActivityAt: new Date().toISOString(),
   }

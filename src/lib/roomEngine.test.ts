@@ -425,6 +425,61 @@ describe('strikes apply once per outcome', () => {
   })
 })
 
+describe('eliminated players', () => {
+  const eliminate = (room: AuthoritativeRoomData, id: string) => {
+    room.players.find((p) => p.id === id)!.eliminated = true
+  }
+
+  it('blocker 9: an eliminated player cannot submit a Hivemind answer', () => {
+    const room = startedRoom('hivemind')
+    room.players[2].eliminated = true
+    expect(act(room, 'p3', 'SUBMIT_HIVEMIND', { answer: 'apple' }).code).toBe('ELIMINATED')
+    act(room, 'p1', 'SUBMIT_HIVEMIND', { answer: 'apple' })
+    expect(modeState(room, 'hivemind').phase).toBe('input')
+  })
+
+  it('an eliminated seat cannot vote, bluff or judge, but can heckle', () => {
+    const fake = startedRoom('fake_olodo')
+    act(fake, 'p1', 'SKIP_AFK_PHASE')
+    expect(modeState(fake, 'fake_olodo').phase).toBe('voting')
+    eliminate(fake, 'p3')
+    expect(act(fake, 'p3', 'CAST_VOTE', { targetPlayerId: 'p2' }).code).toBe('ELIMINATED')
+
+    const fib = startedRoom('fib_flame')
+    eliminate(fib, 'p3')
+    expect(act(fib, 'p3', 'SUBMIT_BLUFF', { text: 'Kano' }).code).toBe('ELIMINATED')
+
+    const jury = startedRoom('prompt_jury')
+    const juror = jury.players.find((p) => p.id !== modeState(jury, 'prompt_jury').activePlayerId)!.id
+    eliminate(jury, juror)
+    expect(act(jury, juror, 'JURY_VERDICT', { verdict: 'strike' }).code).toBe('ELIMINATED')
+    expect(jury.status).toBe('playing')
+
+    expect(act(jury, juror, 'GHOST_HECKLE', { label: 'boo' })).toEqual({})
+    expect(jury.ghostFeed[0].senderName).toMatch(/^GHOST /)
+  })
+
+  it('an eliminated host still confirms outcomes and resolves forfeits', () => {
+    const room = startedRoom('hivemind', 4)
+    eliminate(room, 'p1')
+    act(room, 'p2', 'SUBMIT_HIVEMIND', { answer: 'apple' })
+    act(room, 'p3', 'SUBMIT_HIVEMIND', { answer: 'apple' })
+    act(room, 'p4', 'SUBMIT_HIVEMIND', { answer: 'banana' })
+    expect(act(room, 'p1', 'CONFIRM_ROUND_OUTCOME')).toEqual({})
+    expect(room.status).toBe('forfeit')
+    expect(act(room, 'p1', 'RESOLVE_FORFEIT')).toEqual({})
+    expect(room.status).toBe('playing')
+  })
+
+  it('a removed seat\'s answer does not count toward "everyone answered"', () => {
+    const room = startedRoom('hivemind')
+    act(room, 'p3', 'SUBMIT_HIVEMIND', { answer: 'apple' })
+    act(room, 'p1', 'REMOVE_PLAYER', { targetPlayerId: 'p3' })
+    act(room, 'p1', 'SUBMIT_HIVEMIND', { answer: 'apple' })
+    expect(modeState(room, 'hivemind').phase).toBe('input')
+  })
+})
+
 describe('content deck', () => {
   const words = ['JOLLOF', 'SUYA', 'PLANTAIN', 'AMALA', 'MOI MOI']
   const fivePacks = words.map((word, i) =>
@@ -489,14 +544,6 @@ describe('persistence', () => {
 // Known bugs from the production roadmap's launch-blocker list. `it.fails` passes while the
 // bug exists; when phase 1 fixes one, its test starts failing — switch it to `it` then.
 describe('known bugs (fix in phase 1)', () => {
-  it.fails('blocker 9: an eliminated player cannot submit a Hivemind answer', () => {
-    const room = startedRoom('hivemind')
-    room.players[2].eliminated = true
-    act(room, 'p3', 'SUBMIT_HIVEMIND', { answer: 'apple' })
-    act(room, 'p1', 'SUBMIT_HIVEMIND', { answer: 'apple' })
-    expect(modeState(room, 'hivemind').phase).toBe('input')
-  })
-
   it.fails('blocker 10: a non-host cannot rewind a last stand by opening voting', () => {
     const room = startedRoom('fake_olodo')
     const ms = modeState(room, 'fake_olodo')

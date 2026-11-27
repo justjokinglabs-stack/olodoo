@@ -1034,7 +1034,14 @@ export function evaluateRoomTimeouts(
 }
 
 /** Stable rejection codes (ARCHITECTURE "API v1"); the message is for display only. */
-export type EngineErrorCode = 'NOT_ALLOWED' | 'PHASE_MISMATCH'
+export type EngineErrorCode =
+  | 'NOT_ALLOWED'
+  | 'NOT_YOUR_TURN'
+  | 'PHASE_MISMATCH'
+  | 'ELIMINATED'
+  | 'INVALID_TARGET'
+  | 'INVALID_REQUEST'
+  | 'ROOM_FULL'
 
 export interface EngineResult {
   error?: string
@@ -1042,6 +1049,44 @@ export interface EngineResult {
 }
 
 const reject = (code: EngineErrorCode, error: string): EngineResult => ({ error, code })
+
+interface ActionRule {
+  /** Eliminated seats are rejected while a match runs. */
+  alive?: true
+}
+
+/**
+ * Who may send each action, checked before any action runs. Host room management,
+ * forfeit resolution and heckles stay open to eliminated seats, so a room whose host
+ * or last failing seat is out never gets stuck.
+ */
+const ACTION_RULES: Record<string, ActionRule> = {
+  SUBMIT_CLUE: { alive: true },
+  CAST_VOTE: { alive: true },
+  GUESS_SECRET: { alive: true },
+  FLING_BOMB: { alive: true },
+  CALL_CAP: { alive: true },
+  SUBMIT_HIVEMIND: { alive: true },
+  SUBMIT_BLUFF: { alive: true },
+  VOTE_BLUFF: { alive: true },
+  TAP_CROSSFIRE_TILE: { alive: true },
+  CLAIM_SPOKEN: { alive: true },
+  JURY_VERDICT: { alive: true },
+}
+
+function checkActionAllowed(room: AuthoritativeRoomData, actor: RoomPlayer, type: string): EngineResult | null {
+  // hasOwn: the type comes from the client, so never read inherited keys like "constructor".
+  const rule = Object.hasOwn(ACTION_RULES, type) ? ACTION_RULES[type] : undefined
+  const matchRunning = room.status === 'playing' || room.status === 'forfeit'
+  if (rule?.alive && actor.eliminated && matchRunning) {
+    return reject('ELIMINATED', 'You are out of this match. Ghosts can only heckle!')
+  }
+  return null
+}
+
+/** "Everyone has answered" means every alive seat, so removed or eliminated seats never count. */
+const allAliveAnswered = (alive: RoomPlayer[], answers: Record<string, string>) =>
+  alive.every((p) => answers[p.id] !== undefined)
 
 function requiredJuryVotes(nonActiveCount: number, mode: CatalogMechanics['juryConsensusMode']): number {
   if (nonActiveCount <= 1) return 1
@@ -1057,8 +1102,11 @@ export function applyRoomAction(
   now = Date.now(),
 ): EngineResult {
   const actor = room.players.find((p) => p.id === playerId)
-  if (!actor) return { error: 'Player seat not found in this room.' }
+  if (!actor) return reject('NOT_ALLOWED', 'Player seat not found in this room.')
   actor.lastSeenAt = now
+
+  const rejection = checkActionAllowed(room, actor, action.type)
+  if (rejection) return rejection
 
   const payload = action.payload ?? {}
   const mechanics = catalog.mechanics
@@ -1072,7 +1120,7 @@ export function applyRoomAction(
     }
 
     case 'CONFIGURE_ROOM': {
-      if (!actor.isHost) return { error: 'Only the room host can configure the match.' }
+      if (!actor.isHost) return reject('NOT_ALLOWED', 'Only the room host can configure the match.')
       const nextMode = payload.activeMode as LinkedGameMode | undefined
       const allowedModes: LinkedGameMode[] = [
         'fake_olodo',
@@ -1094,9 +1142,9 @@ export function applyRoomAction(
     }
 
     case 'ADD_DEMO_BOT': {
-      if (!actor.isHost) return { error: 'Only host can add demo players.' }
+      if (!actor.isHost) return reject('NOT_ALLOWED', 'Only host can add demo players.')
       if (room.players.length >= mechanics.maxPartyDevices) {
-        return { error: `Room is full (${mechanics.maxPartyDevices} max).` }
+        return reject('ROOM_FULL', `Room is full (${mechanics.maxPartyDevices} max).`)
       }
       const botNames = ['Tobi', 'Sarah', 'Kwame', 'Maya', 'Zainab', 'Chidi', 'Amina', 'Kofi']
       const used = new Set(room.players.map((p) => p.name.toLowerCase()))
@@ -1122,10 +1170,10 @@ export function applyRoomAction(
     }
 
     case 'REMOVE_PLAYER': {
-      if (!actor.isHost) return { error: 'Only the host can remove an AFK seat.' }
+      if (!actor.isHost) return reject('NOT_ALLOWED', 'Only the host can remove an AFK seat.')
       const targetId = String(payload.targetPlayerId ?? '')
       if (!targetId || targetId === actor.id) {
-        return { error: 'Cannot remove the active host.' }
+        return reject('INVALID_TARGET', 'Cannot remove the active host.')
       }
       const removed = room.players.find((p) => p.id === targetId)
       if (!removed) return {}
@@ -1137,7 +1185,7 @@ export function applyRoomAction(
     }
 
     case 'SKIP_AFK_PHASE': {
-      if (!actor.isHost) return { error: 'Only the host can force-advance an AFK phase.' }
+      if (!actor.isHost) return reject('NOT_ALLOWED', 'Only the host can force-advance an AFK phase.')
       const ms = room.modeState
       if (ms.kind === 'fake_olodo') {
         if (ms.phase === 'clue_circle') {
@@ -1178,9 +1226,9 @@ export function applyRoomAction(
     }
 
     case 'START_MATCH': {
-      if (!actor.isHost) return { error: 'Only the host can launch the party match.' }
+      if (!actor.isHost) return reject('NOT_ALLOWED', 'Only the host can launch the party match.')
       if (room.players.length < 2) {
-        return { error: 'Link at least 2 phones (or tap + Add Seat) to start multiplayer!' }
+        return reject('PHASE_MISMATCH', 'Link at least 2 phones (or tap + Add Seat) to start multiplayer!')
       }
       room.round = 1
       room.status = 'playing'
@@ -1199,7 +1247,7 @@ export function applyRoomAction(
     }
 
     case 'RETURN_TO_LOBBY': {
-      if (!actor.isHost) return { error: 'Only the host can return the room to the lobby.' }
+      if (!actor.isHost) return reject('NOT_ALLOWED', 'Only the host can return the room to the lobby.')
       room.status = 'lobby'
       room.forfeit = null
       room.modeState = { kind: 'idle' }
@@ -1246,7 +1294,7 @@ export function applyRoomAction(
       }
       if (
         ms.speakerIndex >= ms.speakerOrder.length ||
-        Object.keys(ms.clues).length >= alive.length
+        allAliveAnswered(alive, ms.clues)
       ) {
         ms.phase = 'voting'
         ms.phaseEndsAt = now + 16000
@@ -1266,9 +1314,9 @@ export function applyRoomAction(
     case 'CAST_VOTE': {
       if (room.modeState.kind !== 'fake_olodo' || room.modeState.phase !== 'voting') return {}
       const targetId = String(payload.targetPlayerId ?? '')
-      if (!room.players.some((p) => p.id === targetId)) return { error: 'Invalid vote target.' }
+      if (!room.players.some((p) => p.id === targetId)) return reject('INVALID_TARGET', 'Invalid vote target.')
       room.modeState.votes[playerId] = targetId
-      if (Object.keys(room.modeState.votes).length >= alive.length) {
+      if (allAliveAnswered(alive, room.modeState.votes)) {
         resolveFakeOlodoVotes(room, room.modeState, now)
       }
       room.version += 1
@@ -1278,7 +1326,7 @@ export function applyRoomAction(
     case 'GUESS_SECRET': {
       if (room.modeState.kind !== 'fake_olodo' || room.modeState.phase !== 'last_stand') return {}
       const ms = room.modeState
-      if (playerId !== ms.impostorId) return { error: 'Only the Fake Olodo can make the Last Stand guess!' }
+      if (playerId !== ms.impostorId) return reject('NOT_ALLOWED', 'Only the Fake Olodo can make the Last Stand guess!')
       const guess = String(payload.guess ?? '').trim()
       ms.lastStandGuess = guess
       ms.phase = 'reveal'
@@ -1301,19 +1349,19 @@ export function applyRoomAction(
     case 'FLING_BOMB': {
       if (room.modeState.kind !== 'bomb_link') return {}
       const ms = room.modeState
-      if (ms.holderId !== playerId) return { error: 'You do not have the bomb!' }
+      if (ms.holderId !== playerId) return reject('NOT_YOUR_TURN', 'You do not have the bomb!')
       if (now >= ms.fuseEndsAt) {
         evaluateRoomTimeouts(room, catalog, now)
         return {}
       }
       const targetId = String(payload.targetPlayerId ?? '')
       const target = alive.find((p) => p.id === targetId && p.id !== playerId)
-      if (!target) return { error: 'Pick another surviving player to fling the bomb to!' }
+      if (!target) return reject('INVALID_TARGET', 'Pick another surviving player to fling the bomb to!')
       const spoken = sanitizeSafeText(String(payload.spokenWord ?? ''), 32)
       if (spoken) {
         const norm = spoken.toLowerCase()
         if (ms.usedWords.some((w) => w.toLowerCase() === norm)) {
-          return { error: `“${spoken}” was ALREADY USED! Shout a fresh answer!` }
+          return reject('INVALID_REQUEST', `“${spoken}” was ALREADY USED! Shout a fresh answer!`)
         }
         ms.usedWords.push(spoken)
         ms.lastSpokenWord = spoken
@@ -1334,7 +1382,7 @@ export function applyRoomAction(
     case 'CALL_CAP': {
       if (room.modeState.kind !== 'bomb_link') return {}
       const ms = room.modeState
-      if (!ms.previousHolderId) return { error: 'No pass to challenge yet!' }
+      if (!ms.previousHolderId) return reject('PHASE_MISMATCH', 'No pass to challenge yet!')
       if (!ms.capVoterIds.includes(playerId)) {
         ms.capVoterIds.push(playerId)
       }
@@ -1356,9 +1404,9 @@ export function applyRoomAction(
     case 'SUBMIT_HIVEMIND': {
       if (room.modeState.kind !== 'hivemind' || room.modeState.phase !== 'input') return {}
       const answer = sanitizeSafeText(String(payload.answer ?? ''), 32)
-      if (!answer) return { error: 'Type or tap an answer first!' }
+      if (!answer) return reject('INVALID_REQUEST', 'Type or tap an answer first!')
       room.modeState.submissions[playerId] = answer
-      if (Object.keys(room.modeState.submissions).length >= alive.length) {
+      if (allAliveAnswered(alive, room.modeState.submissions)) {
         buildHivemindReveal(room.modeState, alive)
       }
       room.version += 1
@@ -1370,16 +1418,16 @@ export function applyRoomAction(
       if (room.modeState.kind !== 'fib_flame' || room.modeState.phase !== 'write_bluff') return {}
       const ms = room.modeState
       const text = sanitizeSafeText(String(payload.text ?? ''), 60)
-      if (!text) return { error: 'Write a bluff before locking in!' }
+      if (!text) return reject('INVALID_REQUEST', 'Write a bluff before locking in!')
       if (
         !ms.isGroupRoast &&
         ms.truthAnswer &&
         normalizeAnswer(text) === normalizeAnswer(ms.truthAnswer)
       ) {
-        return { error: 'Whoa — that is the actual truth! Write a fake bluff to trap your friends!' }
+        return reject('INVALID_REQUEST', 'Whoa — that is the actual truth! Write a fake bluff to trap your friends!')
       }
       ms.bluffs[playerId] = text
-      if (Object.keys(ms.bluffs).length >= alive.length) {
+      if (allAliveAnswered(alive, ms.bluffs)) {
         buildFibVoteCards(ms, alive, now)
       }
       room.version += 1
@@ -1391,12 +1439,12 @@ export function applyRoomAction(
       const ms = room.modeState
       const optionId = String(payload.optionId ?? '')
       const card = ms.options.find((o) => o.optionId === optionId)
-      if (!card) return { error: 'Option not found.' }
+      if (!card) return reject('INVALID_TARGET', 'Option not found.')
       if (card.authorId === playerId) {
-        return { error: 'Nice try — you cannot vote for your own bluff!' }
+        return reject('INVALID_TARGET', 'Nice try — you cannot vote for your own bluff!')
       }
       ms.votes[playerId] = optionId
-      if (Object.keys(ms.votes).length >= alive.length) {
+      if (allAliveAnswered(alive, ms.votes)) {
         finalizeFibReveal(room, ms)
       }
       room.version += 1
@@ -1548,7 +1596,7 @@ export function applyRoomAction(
     }
 
     default:
-      return { error: `Unsupported room action: ${action.type}` }
+      return reject('INVALID_REQUEST', `Unsupported room action: ${action.type}`)
   }
 }
 

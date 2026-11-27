@@ -16,9 +16,9 @@
 
 - **Last updated:** 2026-11-27, by: Claude Code (Sonnet 5.5, coordinator)
 - **Current phase:** Phase 1, "Fix the launch blockers (on Figma Make)". Waves 1 and 2 are merged on `main` (21 tasks); P1.25 and P1.26 are done, 11 others wait on runtime checks in P1.21.
-- **Last completed task:** phase 1 wave 2 (P1.08, P1.16, P1.22, P1.24, P1.25, P1.26), merged 2026-11-27.
+- **Last completed task:** P1.23 (removing a key seat mid-round), merged 2026-11-27, after phase 1 wave 2.
 - **Next task(s):**
-  - For agents: **P1.23** (removing a key player mid-round; P1.22 is merged). Everything else in phase 1 needs the user or the Figma preview.
+  - For agents: nothing left in phase 1 that needs no user input. Everything remaining needs the user or the Figma preview (P1.21).
   - For the user: P0.07 first, then say how code reaches the Figma Make file (P1.21 needs it).
 - **Waiting on the user:**
   1. **P0.07: export the content out of Figma's database. Urgent: it is the only copy, with no backup.** Done from inside Figma Make by the account owner.
@@ -54,6 +54,13 @@
 ## Session log
 
 Newest first. Use the template in AGENT_RULES.md §3.
+
+### 2026-11-27 — Claude Code (Sonnet 5.5, coordinator) + 1 agent — P1.23
+- **Changed:** `REMOVE_PLAYER` calls `repairRoundAfterRemoval()` (no extra version bump). Outcomes: fewer than 2 seats left → victory; fake_olodo impostor removed → round ends with no strike and a new round; other fake_olodo seat → their clue and votes dropped, turn passes on; bomb_link holder → bomb back to the previous holder or the next seat, fuse at least 3.5 s; hivemind and fib_flame → their entries dropped and the phase advances if everyone left is done; crossfire active board → fresh board, no strike; word_jury and prompt_jury hot seat → moves to the next seat with the same challenge, votes reset, at least 8 s. Recorded as G-024.
+- **Commits:** claim `a306b64`; agent `3bc8786`; merge commit on `main`.
+- **Verified:** `pnpm typecheck` clean; `pnpm test`: Test Files 5 passed (5), Tests 107 passed (107).
+- **Half-done:** not previewed (P1.21). Untested: fake_olodo voting, last_stand and reveal removal; hivemind and fib reveal removal; bomb previous-holder fallback. Removing a non-hot-seat juror does not re-check an already-met verdict threshold. The P1.22 test now removes the hot seat directly, since `REMOVE_PLAYER` moves it.
+- **Next:** user items P0.07, P0.08, how code reaches Figma Make; then P1.21.
 
 ### 2026-11-27 — Claude Code (Sonnet 5.5, coordinator) + 3 agents — phase 1 wave 2
 - **Changed:**
@@ -139,7 +146,7 @@ Newest first. Use the template in AGENT_RULES.md §3.
 - [ ] P1.20 — Align the strike-threshold schema limits · needs user
 - [ ] P1.21 — Phase 1 release on Figma Make, with a 3-phone smoke test · needs user
 - [ ] P1.22 — Deal the next round when every failing player is gone — BLOCKED: code merged; runtime checks need the Figma preview (P1.21)
-- [ ] P1.23 — Removing a key player mid-round keeps the round playable — IN PROGRESS (Claude Code (Sonnet 5.5), 2026-11-27)
+- [ ] P1.23 — Removing a key player mid-round keeps the round playable — BLOCKED: code merged; runtime checks need the Figma preview (P1.21)
 - [ ] P1.24 — Late jury votes cannot land on the next round — BLOCKED: code merged; runtime checks need the Figma preview (P1.21)
 - [x] P1.25 — Hide buttons a seat cannot use
 - [x] P1.26 — Studio slider ranges match the schema

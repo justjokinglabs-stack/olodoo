@@ -880,3 +880,13 @@ All G entries marked "current behaviour" describe the code at commit `86de750`. 
 - **Decision:** Bots vote at random and keep only role knowledge. Crossfire bots tap random own tiles and can take strikes. When every failing seat has left, the next round is dealt with no strike, or the match ends as `victory` with fewer than 2 players left. `JURY_VERDICT` must carry the current `round`, else `PHASE_MISMATCH`.
 - **Revisit when:** P3.01 decides whether bots stay.
 - **Links:** P1.08
+
+## G-024 — Removing a key seat mid-round
+
+- **Status:** Proposed
+- **Date:** 2026-11-27
+- **Decided by:** agent recommendation (P1.23); awaiting user acceptance
+- **Context:** Removing the speaker, bomb holder, impostor or hot seat stalled the round.
+- **Decision:** Fewer than 2 seats left ends the match as victory. Otherwise, with no strike: impostor gone → new round; other Fake Olodo seat → their input is dropped and the turn moves on; bomb holder → bomb goes to the previous holder or next seat (fuse at least 3.5 s); Hivemind and Fib & Flame → their entries are dropped and the phase advances when everyone left is done; Crossfire active board → fresh board; jury hot seat → next seat with the same challenge (at least 8 s).
+- **Revisit when:** Playtests show a mode feels unfair after someone leaves.
+- **Links:** P1.23, P1.22, G-023

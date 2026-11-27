@@ -42,6 +42,16 @@ const invalid = (message: string) => new RoomError(400, 'INVALID_REQUEST', messa
 
 const MAX_RETRIES = 3
 const PRESENCE_WRITE_MS = 5000
+const MINUTE_MS = 60_000
+const DAY_MS = 24 * 60 * MINUTE_MS
+
+/** D-018: a room expires this long after its last action. */
+const IDLE_LIMIT_MS: Record<AuthoritativeRoomData['status'], number> = {
+  lobby: 30 * MINUTE_MS,
+  playing: 20 * MINUTE_MS,
+  forfeit: 20 * MINUTE_MS,
+  victory: 15 * MINUTE_MS,
+}
 
 /**
  * - `none`: nothing to save.
@@ -70,6 +80,10 @@ export async function mutateRoom<T>(
         'ROOM_NOT_FOUND',
         `Room ${roomCode} was not found. Check the code on the host's screen.`,
       )
+    }
+    // A status the engine does not know (the schema's 'closed') counts as expired.
+    if (now - (stored.room.lastActionAt ?? 0) > (IDLE_LIMIT_MS[stored.room.status] ?? 0)) {
+      throw new RoomError(410, 'ROOM_EXPIRED', 'This room has ended.')
     }
     const expectedVersion = stored.room.version
     const { write, result } = fn(stored.room)
@@ -158,12 +172,18 @@ export async function hostRoom(
     forfeit: null,
     ghostFeed: [],
     modeState: { kind: 'idle' },
+    lastActionAt: now,
   }
 
   // Insert and retry on a code clash: a find-then-create check races other hosts.
   for (let attempt = 0; attempt < 5; attempt += 1) {
     room.roomCode = generateRoomCode()
     if (await repo.create(room, now)) {
+      // shortcut: Figma has no scheduler, so each new room deletes a few long-dead ones;
+      // move this to an hourly Vercel Schedule after the hosting move (D-018).
+      await repo.deleteStale(now - DAY_MS, 5).catch((err: unknown) => {
+        console.error('Room sweep failed', err)
+      })
       return {
         session: { roomCode: room.roomCode, playerId: hostId, playerSecret, playerName },
         room: projectRoomForPlayer(room, hostId, now),
@@ -218,6 +238,7 @@ export async function joinRoom(
     room.playerSecrets[playerId] = playerSecret
     room.players.push(newSeat(playerId, name, room.players.length, now))
     room.version += 1
+    room.lastActionAt = now
     return {
       write: 'game',
       result: {
@@ -281,6 +302,7 @@ export async function applyAction(
     }
     // Let bots react straight away to human actions (clues, votes, consensus).
     stepAiBots(room, catalog, now)
+    room.lastActionAt = now
     return { write: 'game', result: { room: projectRoomForPlayer(room, playerId, now) } }
   })
 }

@@ -196,6 +196,16 @@ export function PlayerDeviceFrame({
         `/api/rooms/${encodeURIComponent(creds.roomCode)}?playerId=${encodeURIComponent(creds.playerId)}&secret=${encodeURIComponent(creds.playerSecret)}`,
         { cache: 'no-store' },
       )
+      if (res.status === 401 || res.status === 404 || res.status === 410) {
+        // The seat or the room is gone for good (410: idle room ended), so drop the saved session.
+        const data = (await res.json().catch(() => ({}))) as { error?: { message?: string } }
+        window.sessionStorage.removeItem(storageKey)
+        setSession(null)
+        setRoomState(null)
+        setPartyError(data.error?.message ?? 'This room has ended.')
+        setScreen('partyHub')
+        return
+      }
       if (!res.ok) return
       const data = (await res.json()) as { room?: ProjectedRoomState }
       if (data.room) {
@@ -204,7 +214,7 @@ export function PlayerDeviceFrame({
     } catch {
       // Transient network hiccup; next poll recovers
     }
-  }, [])
+  }, [storageKey])
 
   // Restore saved party session or URL room deep-link on mount
   useEffect(() => {

@@ -174,6 +174,8 @@ export interface AuthoritativeRoomData {
   forfeit: ForfeitPayload | null
   ghostFeed: GhostFeedItem[]
   modeState: ServerModeState
+  /** Last host, join or accepted action (not presence or timers); idle expiry counts from it. */
+  lastActionAt?: number
 }
 
 function survivingPlayers(players: RoomPlayer[]): RoomPlayer[] {
@@ -910,7 +912,17 @@ export function evaluateRoomTimeouts(
     changed = true
   }
 
-  if (room.status !== 'playing') return changed
+  // Lazy timers (D-018): apply every deadline that has passed, capped so a state that keeps
+  // timing out cannot spin.
+  for (let step = 0; step < 10 && stepDueTimeout(room, catalog, now); step += 1) {
+    changed = true
+  }
+  return changed
+}
+
+/** Applies one due timeout. The next phase's deadline counts from the missed one, not `now`. */
+function stepDueTimeout(room: AuthoritativeRoomData, catalog: GameCatalog, now: number): boolean {
+  if (room.status !== 'playing') return false
   const ms = room.modeState
   const alive = survivingPlayers(room.players)
   const mechanics = catalog.mechanics
@@ -935,7 +947,7 @@ export function evaluateRoomTimeouts(
 
   if (ms.kind === 'fib_flame') {
     if (ms.phase === 'write_bluff' && now >= ms.phaseEndsAt) {
-      buildFibVoteCards(ms, alive, now)
+      buildFibVoteCards(ms, alive, ms.phaseEndsAt)
       room.version += 1
       return true
     }
@@ -949,12 +961,12 @@ export function evaluateRoomTimeouts(
   if (ms.kind === 'fake_olodo') {
     if (ms.phase === 'clue_circle' && now >= ms.phaseEndsAt) {
       ms.phase = 'voting'
-      ms.phaseEndsAt = now + 15000
+      ms.phaseEndsAt += 15000
       room.version += 1
       return true
     }
     if (ms.phase === 'voting' && now >= ms.phaseEndsAt) {
-      resolveFakeOlodoVotes(room, ms, now)
+      resolveFakeOlodoVotes(room, ms, ms.phaseEndsAt)
       room.version += 1
       return true
     }
@@ -992,7 +1004,7 @@ export function evaluateRoomTimeouts(
     return true
   }
 
-  return changed
+  return false
 }
 
 function requiredJuryVotes(nonActiveCount: number, mode: CatalogMechanics['juryConsensusMode']): number {
@@ -1684,6 +1696,7 @@ export function hydrateRoomDoc(doc: Record<string, unknown>): AuthoritativeRoomD
     forfeit,
     ghostFeed,
     modeState: innerMode,
+    lastActionAt: typeof modeObj.__lastActionAt === 'number' ? modeObj.__lastActionAt : undefined,
   }
 }
 
@@ -1702,6 +1715,7 @@ export function serializeRoomForDb(room: AuthoritativeRoomData, now = Date.now()
       inner: room.modeState,
       __forfeit: room.forfeit,
       __ghostFeed: room.ghostFeed ?? [],
+      __lastActionAt: room.lastActionAt,
     },
     lastActivityAt: new Date(now).toISOString(),
   }

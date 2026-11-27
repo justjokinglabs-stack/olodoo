@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { GameCatalog } from '@/types/olodo'
+import { evaluateRoomTimeouts } from './roomEngine'
 import { memoryRoomRepo, type RoomRepo } from './roomStore'
 import {
   applyAction,
@@ -165,6 +166,88 @@ describe('compare-and-set room writes (P1.07)', () => {
     const rejected = await act(repo, h, 'START_MATCH').catch((e: unknown) => e)
     expect(rejected).toBeInstanceOf(RoomError)
     expect(rejected).toMatchObject({ status: 422, room: { roomCode: code } })
+  })
+})
+
+describe('timeouts catch up and idle rooms expire (P1.15)', () => {
+  const MIN = 60_000
+
+  async function startedRoom(mode: 'fib_flame' | 'prompt_jury') {
+    const repo = memoryRoomRepo()
+    const h = await hostRoom(repo, T0, {
+      body: { intent: 'host', playerName: 'Host', activeMode: mode },
+      strikeThreshold: 3,
+    })
+    await join(repo, h.session.roomCode, 'Ada')
+    await join(repo, h.session.roomCode, 'Bayo')
+    await act(repo, h, 'START_MATCH')
+    return { repo, h, room: await stored(repo, h.session.roomCode) }
+  }
+
+  it('one evaluation that jumps past two deadlines applies both', async () => {
+    const { room } = await startedRoom('fib_flame')
+    if (room.modeState.kind !== 'fib_flame') throw new Error('wrong mode')
+    const bluffEnds = room.modeState.phaseEndsAt
+    const copy = structuredClone(room)
+
+    evaluateRoomTimeouts(copy, catalog, bluffEnds + 15_999)
+    // The vote deadline counts from the missed bluff deadline, not from the late request.
+    expect(copy.modeState).toMatchObject({ phase: 'vote_card', phaseEndsAt: bluffEnds + 16_000 })
+
+    expect(evaluateRoomTimeouts(room, catalog, bluffEnds + 16_001)).toBe(true)
+    expect(room.modeState).toMatchObject({ phase: 'reveal' })
+  })
+
+  it('stops after 10 steps when a timeout keeps firing', async () => {
+    const { room } = await startedRoom('prompt_jury')
+    if (room.modeState.kind !== 'prompt_jury') throw new Error('wrong mode')
+    // A hot-seat player who left the room: every jury timeout fires again at once.
+    room.modeState.activePlayerId = 'p_gone'
+    room.modeState.phaseEndsAt = T0
+    const before = room.version
+
+    expect(evaluateRoomTimeouts(room, catalog, T0 + 1000)).toBe(true)
+    expect(room.version - before).toBe(10)
+  })
+
+  it('a lobby idle for 31 min is gone (410); polling does not keep it alive', async () => {
+    const repo = memoryRoomRepo()
+    const h = await host(repo)
+    const p2 = await join(repo, h.session.roomCode, 'Ada')
+    const read = (seat: SeatResult, now: number) =>
+      getRoomState(repo, catalog, now, { roomCode: seat.session.roomCode, credentials: creds(seat) })
+
+    await read(h, T0 + 20 * MIN)
+    await read(p2, T0 + 29 * MIN)
+    const expired = { status: 410, code: 'ROOM_EXPIRED' }
+    await expect(read(h, T0 + 31 * MIN)).rejects.toMatchObject(expired)
+    await expect(act(repo, h, 'TOGGLE_READY', T0 + 31 * MIN)).rejects.toMatchObject(expired)
+    await expect(join(repo, h.session.roomCode, 'Late', T0 + 31 * MIN)).rejects.toMatchObject(expired)
+    await expect(getStage(repo, catalog, T0 + 31 * MIN, h.session.roomCode)).rejects.toMatchObject(expired)
+  })
+
+  it('a game idle for 19 min is still live; at 21 min it is gone', async () => {
+    const { repo, h } = await startedRoom('fib_flame')
+    const read = (now: number) =>
+      getRoomState(repo, catalog, now, { roomCode: h.session.roomCode, credentials: creds(h) })
+
+    expect((await read(T0 + 19 * MIN)).room.roomCode).toBe(h.session.roomCode)
+    await expect(read(T0 + 21 * MIN)).rejects.toMatchObject({ status: 410, code: 'ROOM_EXPIRED' })
+  })
+
+  it('hosting a room deletes at most 5 rooms idle for over a day', async () => {
+    const repo = memoryRoomRepo()
+    const DAY = 24 * 60 * MIN
+    // Every host call sweeps relative to its own clock, so create the recent room first.
+    const recent = await host(repo, T0 - 60 * MIN)
+    const old = await Promise.all(Array.from({ length: 7 }, () => host(repo, T0 - 2 * DAY)))
+
+    const fresh = await host(repo, T0)
+
+    const remaining = await Promise.all(old.map(async (r) => (await repo.findByCode(r.session.roomCode)) !== null))
+    expect(remaining.filter(Boolean)).toHaveLength(2)
+    expect(await repo.findByCode(recent.session.roomCode)).not.toBeNull()
+    expect(await repo.findByCode(fresh.session.roomCode)).not.toBeNull()
   })
 })
 

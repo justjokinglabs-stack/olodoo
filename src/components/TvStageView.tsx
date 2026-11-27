@@ -71,7 +71,7 @@ export function TvStageView({
           cache: 'no-store',
         })
         if (!res.ok) {
-          setError(`Room ${targetCode} not found.`)
+          setError(res.status === 410 ? 'This room has ended.' : `Room ${targetCode} not found.`)
           return
         }
         const data = (await res.json()) as { room?: ProjectedRoomState }

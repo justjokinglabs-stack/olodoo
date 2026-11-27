@@ -18,6 +18,8 @@ export interface RoomRepo {
     room: AuthoritativeRoomData,
     now: number,
   ): Promise<boolean>
+  /** Deletes up to `limit` rooms with no write since `before` (ms). Returns how many. */
+  deleteStale(before: number, limit: number): Promise<number>
 }
 
 const COLLECTION = 'party-rooms'
@@ -66,6 +68,21 @@ export function payloadRoomRepo(payload: Payload): RoomRepo {
       })
       return updated != null
     },
+
+    async deleteStale(before, limit) {
+      const stale = await payload.find({
+        collection: COLLECTION,
+        overrideAccess: true,
+        where: { lastActivityAt: { less_than: new Date(before).toISOString() } },
+        limit,
+        depth: 0,
+      })
+      const ids = stale.docs.map((doc) => doc.id)
+      if (ids.length > 0) {
+        await payload.db.deleteMany({ collection: COLLECTION, where: { id: { in: ids } } })
+      }
+      return ids.length
+    },
   }
 }
 
@@ -98,6 +115,18 @@ export function memoryRoomRepo(): RoomRepo {
       if (!doc || doc.version !== expectedVersion) return false
       docs.set(id, store(room, now))
       return true
+    },
+
+    async deleteStale(before, limit) {
+      let deleted = 0
+      for (const [id, doc] of docs) {
+        if (deleted >= limit) break
+        if (Date.parse(doc.lastActivityAt) < before) {
+          docs.delete(id)
+          deleted += 1
+        }
+      }
+      return deleted
     },
   }
 }

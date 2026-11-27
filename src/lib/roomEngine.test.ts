@@ -270,6 +270,28 @@ describe('fib_flame', () => {
     if (view.kind !== 'fib_flame') throw new Error('wrong mode')
     expect(view.options.every((o) => o.isTruth === undefined && o.authorId === undefined)).toBe(true)
   })
+
+  it('blocker 3: Fib & Flame option ids do not reveal the truth or the author', () => {
+    const room = startedRoom('fib_flame')
+    for (const id of ['p1', 'p2', 'p3']) act(room, id, 'SUBMIT_BLUFF', { text: `bluff ${id}` })
+    const view = projectRoomForPlayer(room, 'p2', NOW).modeState
+    if (view.kind !== 'fib_flame') throw new Error('wrong mode')
+    for (const o of view.options) {
+      expect(o.optionId).not.toMatch(/truth|p1|p2|p3/)
+    }
+  })
+
+  it('a skipped bluff gets filler text that does not name its author', () => {
+    const room = startedRoom('fib_flame')
+    act(room, 'p1', 'SUBMIT_BLUFF', { text: 'Abuja' })
+    act(room, 'p1', 'SKIP_AFK_PHASE')
+    const view = projectRoomForPlayer(room, 'p1', NOW).modeState
+    if (view.kind !== 'fib_flame') throw new Error('wrong mode')
+    expect(view.phase).toBe('vote_card')
+    for (const o of view.options) {
+      expect(o.text).not.toMatch(/Player 2|Player 3/)
+    }
+  })
 })
 
 describe('crossfire', () => {
@@ -345,16 +367,6 @@ describe('persistence', () => {
 // Known bugs from the production roadmap's launch-blocker list. `it.fails` passes while the
 // bug exists; when phase 1 fixes one, its test starts failing — switch it to `it` then.
 describe('known bugs (fix in phase 1)', () => {
-  it.fails('blocker 3: Fib & Flame option ids do not reveal the truth or the author', () => {
-    const room = startedRoom('fib_flame')
-    for (const id of ['p1', 'p2', 'p3']) act(room, id, 'SUBMIT_BLUFF', { text: `bluff ${id}` })
-    const view = projectRoomForPlayer(room, 'p2', NOW).modeState
-    if (view.kind !== 'fib_flame') throw new Error('wrong mode')
-    for (const o of view.options) {
-      expect(o.optionId).not.toMatch(/truth|p1|p2|p3/)
-    }
-  })
-
   it.fails('blocker 6: confirming a reveal twice adds only one strike', () => {
     const room = startedRoom('hivemind')
     act(room, 'p1', 'SUBMIT_HIVEMIND', { answer: 'apple' })

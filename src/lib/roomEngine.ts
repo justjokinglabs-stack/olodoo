@@ -556,15 +556,17 @@ function buildHivemindReveal(state: ServerHivemindState, alive: RoomPlayer[]) {
 }
 
 function buildFibVoteCards(state: ServerFibFlameState, alive: RoomPlayer[], now: number) {
-  const fallbackPool = ['A suspicious pigeon', 'Pure vibes & panic', 'Three raccoons in a coat', 'Nobody knows']
+  // Shuffled so a filler line does not hint at its author's seat order.
+  const fallbackPool = shuffle(['A suspicious pigeon', 'Pure vibes & panic', 'Three raccoons in a coat', 'Nobody knows'])
+  // Opaque ids: phones see them before reveal, so they must not encode the truth or the author.
+  const randomOptionId = () => `opt_${crypto.randomBytes(8).toString('hex')}`
   const cards: ServerFibFlameState['options'] = []
 
   alive.forEach((player, idx) => {
     const text =
-      (state.bluffs[player.id] ?? '').trim() ||
-      `${fallbackPool[idx % fallbackPool.length]} (${player.name}'s panic)`
+      (state.bluffs[player.id] ?? '').trim() || fallbackPool[idx % fallbackPool.length]
     cards.push({
-      optionId: `opt_${player.id}`,
+      optionId: randomOptionId(),
       text,
       authorId: player.id,
       isTruth: false,
@@ -573,7 +575,7 @@ function buildFibVoteCards(state: ServerFibFlameState, alive: RoomPlayer[], now:
 
   if (!state.isGroupRoast && state.truthAnswer) {
     cards.push({
-      optionId: 'opt_truth',
+      optionId: randomOptionId(),
       text: state.truthAnswer,
       authorId: null,
       isTruth: true,

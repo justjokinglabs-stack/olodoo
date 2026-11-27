@@ -850,3 +850,33 @@ All G entries marked "current behaviour" describe the code at commit `86de750`. 
 - **Consequences:** Buttons that a seat can no longer use still show in the UI and now return an error (P1.25).
 - **Revisit when:** Playtests show a rule feels wrong.
 - **Links:** G-001, G-005, G-007, G-009, G-018, D-031
+
+## D-037 — TV viewer tokens and room lock
+
+- **Status:** Proposed
+- **Date:** 2026-11-27
+- **Decided by:** agent recommendation (phase 1 wave 2); awaiting user acceptance
+- **Context:** P1.08. The stage route had no auth and the TV attached to the newest room.
+- **Decision:** Anyone who knows a room code can mint a viewer token (max 2 per room, 409 `VIEWER_LIMIT`); only the hash is stored. The host can remove a viewer (any status) and toggle the room lock (lobby only); the lock survives `RETURN_TO_LOBBY`. The TV keeps its token in `localStorage` as `olodo.viewer.<CODE>` and does not auto-reconnect after removal. New error codes: `ROOM_LOCKED`, `VIEWER_LIMIT` (add to the API contract in ARCHITECTURE).
+- **Revisit when:** A room code leaks, or moving to the `/api/v1` contract (phase 2).
+- **Links:** P1.08
+
+## D-038 — One action rule table shared by engine and UI
+
+- **Status:** Proposed
+- **Date:** 2026-11-27
+- **Decided by:** agent recommendation (phase 1 wave 2); awaiting user acceptance
+- **Context:** P1.25. The UI showed buttons the engine rejected.
+- **Decision:** `ACTION_RULES` and `canSeatAct` live in `src/lib/actionRules.ts` (pure, no node imports). Change rules only there. `MECHANIC_LIMITS` in `gameLimits.ts` is the single source for studio timer ranges; the Payload schema is aligned after user confirmation.
+- **Revisit when:** The schema is changed (P1.20).
+- **Links:** P1.08
+
+## G-023 — Bots, empty forfeits and late jury votes
+
+- **Status:** Proposed
+- **Date:** 2026-11-27
+- **Decided by:** agent recommendation (phase 1 wave 2); awaiting user acceptance
+- **Context:** P1.16, P1.22, P1.24.
+- **Decision:** Bots vote at random and keep only role knowledge. Crossfire bots tap random own tiles and can take strikes. When every failing seat has left, the next round is dealt with no strike, or the match ends as `victory` with fewer than 2 players left. `JURY_VERDICT` must carry the current `round`, else `PHASE_MISMATCH`.
+- **Revisit when:** P3.01 decides whether bots stay.
+- **Links:** P1.08

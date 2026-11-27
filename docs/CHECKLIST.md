@@ -14,11 +14,11 @@
 
 ## Current status
 
-- **Last updated:** 2026-11-27, by: Claude Code (Opus 5.5)
-- **Current phase:** Phase 1, "Fix the launch blockers (on Figma Make)". 15 of its tasks are merged on `main` (wave 1, merge `663a03e`); 8 are verified by tests, 7 still need runtime checks on the Figma preview (P1.21).
-- **Last completed task:** phase 1 wave 1 (P1.01–P1.07, P1.09–P1.12, P1.14, P1.15, P1.17, P1.18), merged 2026-11-27. All 7 known-bug tests now pass as normal tests.
+- **Last updated:** 2026-11-27, by: Claude Code (Sonnet 5.5, coordinator)
+- **Current phase:** Phase 1, "Fix the launch blockers (on Figma Make)". Waves 1 and 2 are merged on `main` (21 tasks); P1.25 and P1.26 are done, 11 others wait on runtime checks in P1.21.
+- **Last completed task:** phase 1 wave 2 (P1.08, P1.16, P1.22, P1.24, P1.25, P1.26), merged 2026-11-27.
 - **Next task(s):**
-  - For agents (wave 2): **P1.08** (no public room list, TV viewer tokens; its dependencies P1.05, P1.07, P1.12 are merged), **P1.16** (bots play fair; align `stepAiBots` with `allAliveAnswered` and the speaker rule), **P1.22**, **P1.24**, **P1.25**, **P1.26**. Then P1.23 (after P1.22).
+  - For agents: **P1.23** (removing a key player mid-round; P1.22 is merged). Everything else in phase 1 needs the user or the Figma preview.
   - For the user: P0.07 first, then say how code reaches the Figma Make file (P1.21 needs it).
 - **Waiting on the user:**
   1. **P0.07: export the content out of Figma's database. Urgent: it is the only copy, with no backup.** Done from inside Figma Make by the account owner.
@@ -54,6 +54,19 @@
 ## Session log
 
 Newest first. Use the template in AGENT_RULES.md §3.
+
+### 2026-11-27 — Claude Code (Sonnet 5.5, coordinator) + 3 agents — phase 1 wave 2
+- **Changed:**
+  - P1.08: `GET /api/rooms` removed; `POST /api/rooms/[code]/viewers` mints TV tokens (max 2, hash only); stage route needs the Bearer token (401 `TOKEN_INVALID`); host-only `REMOVE_VIEWER` and `TOGGLE_ROOM_LOCK`; joins on a started or locked room return 409 `ROOM_LOCKED`; the lobby lists TV screens.
+  - P1.16: bots clue only on their turn, end phases with `allAliveAnswered`, vote at random, and no longer read hidden state.
+  - P1.22: `triggerStrikeForfeit` deals the next round (or ends the match) when every failing seat has gone.
+  - P1.24: `JURY_VERDICT` requires the round, else `PHASE_MISMATCH`.
+  - P1.25: action buttons gated by the shared rule table, now in `src/lib/actionRules.ts`.
+  - P1.26: `MECHANIC_LIMITS` in `gameLimits.ts` is the single source for studio timer ranges (bluff slider was 12–40, now 10–45).
+- **Commits:** claim `5d67092`; agents `c7f5d19`, `21763e4`, `a286958`, `5a853d4`; merge commit on `main` (conflict in `roomEngine.ts`: the new viewer and lock rules moved into `actionRules.ts`).
+- **Verified:** `pnpm typecheck` clean; `pnpm test`: Test Files 5 passed (5), Tests 98 passed (98).
+- **Half-done:** no preview checks (lobby TV block, TV 401 flow, lab token handoff, button gating, jury round); all wait on P1.21. The 10-step timeout cap in `roomService` has no test now (the cap test relied on the P1.22 bug). Gameplay buttons still show to eliminated seats; the engine rejects them. Schema gaps for the user: `defaultStrikeThreshold` is 1–99 in the schema vs 1–5 in code (P1.20); `bombMinFuseSeconds`/`bombMaxFuseSeconds` have no clamp or slider.
+- **Next:** P1.23; user items P0.07, P0.08, how code reaches Figma Make.
 
 ### 2026-11-27 — Claude Code (Opus 5.5, coordinator) + 3 agents — phase 1 wave 1
 - **Changed:** Three agents worked in parallel git worktrees, one task per commit, test-first:
@@ -102,7 +115,7 @@ Newest first. Use the template in AGENT_RULES.md §3.
 - [ ] P0.07 — Export content out of Figma's database · needs user
 - [ ] P0.08 — Decide the hosting move (D-007) · needs user
 
-## Phase 1 — Fix the launch blockers (on Figma Make) (8/27)
+## Phase 1 — Fix the launch blockers (on Figma Make) (10/27)
 
 - [ ] P1.01 — Blocker 1: secret answers and audit logs stay on the server — BLOCKED: code merged (663a03e); runtime checks need the Figma preview (P1.21)
 - [ ] P1.02 — Blocker 2: save the heartbeat so the host stays host — BLOCKED: code merged (663a03e); runtime checks need the Figma preview (P1.21)
@@ -111,7 +124,7 @@ Newest first. Use the template in AGENT_RULES.md §3.
 - [ ] P1.05 — Blocker 5: Ops Studio behind login at `/studio` — BLOCKED: code merged (663a03e); runtime checks need the Figma preview (P1.21)
 - [x] P1.06 — Blocker 6: strikes apply once per outcome
 - [ ] P1.07 — Blocker 7: compare-and-set room writes — BLOCKED: code merged (663a03e); runtime checks need the Figma preview (P1.21)
-- [ ] P1.08 — Blocker 8: no public room list; TV viewer tokens; lobby-only joins — IN PROGRESS (Claude Code (Sonnet 5.5), 2026-11-27)
+- [ ] P1.08 — Blocker 8: no public room list; TV viewer tokens; lobby-only joins — BLOCKED: code merged; runtime checks need the Figma preview (P1.21)
 - [x] P1.09 — Blocker 9: eliminated players cannot act
 - [x] P1.10 — Blocker 10: who may act, and when
 - [x] P1.11 — Blocker 11: a shuffled content deck per room
@@ -119,17 +132,17 @@ Newest first. Use the template in AGENT_RULES.md §3.
 - [ ] P1.13 — Prove Figma's conditional update is atomic · needs user
 - [x] P1.14 — Retry-safe actions with `clientActionId`
 - [ ] P1.15 — Room lifecycle: catch up all due timeouts, expire idle rooms — BLOCKED: code merged (663a03e); runtime checks need the Figma preview (P1.21)
-- [ ] P1.16 — Bots play fair — IN PROGRESS (Claude Code (Sonnet 5.5), 2026-11-27)
+- [ ] P1.16 — Bots play fair — BLOCKED: code merged; runtime checks need the Figma preview (P1.21)
 - [x] P1.17 — Copy and studio numbers tell the truth
 - [ ] P1.18 — Unused settings are marked; the catalog is not capped at 100 — BLOCKED: code merged (663a03e); runtime checks need the Figma preview (P1.21)
 - [ ] P1.19 — Check what Figma view-only users can do in `/admin` · needs user
 - [ ] P1.20 — Align the strike-threshold schema limits · needs user
 - [ ] P1.21 — Phase 1 release on Figma Make, with a 3-phone smoke test · needs user
-- [ ] P1.22 — Deal the next round when every failing player is gone — IN PROGRESS (Claude Code (Sonnet 5.5), 2026-11-27)
+- [ ] P1.22 — Deal the next round when every failing player is gone — BLOCKED: code merged; runtime checks need the Figma preview (P1.21)
 - [ ] P1.23 — Removing a key player mid-round keeps the round playable
-- [ ] P1.24 — Late jury votes cannot land on the next round — IN PROGRESS (Claude Code (Sonnet 5.5), 2026-11-27)
-- [ ] P1.25 — Hide buttons a seat cannot use — IN PROGRESS (Claude Code (Sonnet 5.5), 2026-11-27)
-- [ ] P1.26 — Studio slider ranges match the schema — IN PROGRESS (Claude Code (Sonnet 5.5), 2026-11-27)
+- [ ] P1.24 — Late jury votes cannot land on the next round — BLOCKED: code merged; runtime checks need the Figma preview (P1.21)
+- [x] P1.25 — Hide buttons a seat cannot use
+- [x] P1.26 — Studio slider ranges match the schema
 - [ ] P1.27 — Stop inventing stem statistics · needs user
 
 Known-bug tests still marked `it.fails` in `src/lib/roomEngine.test.ts`: 7 of 7. Their fixes are P1.03, P1.06 (two tests), P1.09 and P1.10 (three tests).

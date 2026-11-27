@@ -301,6 +301,38 @@ export function LinkedRoomScreen({
             )}
           </div>
 
+          {isHost && (
+            <>
+              <div className="lobby-section-head">
+                <span>TV SCREENS ({room.viewers.length}/2)</span>
+                <button
+                  type="button"
+                  className="tiny-pill-btn"
+                  aria-pressed={room.locked}
+                  onClick={() => onAction('TOGGLE_ROOM_LOCK')}
+                >
+                  {room.locked ? 'ROOM LOCKED · UNLOCK' : 'LOCK ROOM'}
+                </button>
+              </div>
+              {room.viewers.map((v, i) => (
+                <div key={v.id} className="roster-chip">
+                  <div>
+                    <strong>TV {i + 1}</strong>
+                  </div>
+                  <button
+                    type="button"
+                    className="kick-seat-btn"
+                    onClick={() => onAction('REMOVE_VIEWER', { viewerId: v.id })}
+                    aria-label={`Remove TV ${i + 1}`}
+                    title={`Remove TV ${i + 1}`}
+                  >
+                    ×
+                  </button>
+                </div>
+              ))}
+            </>
+          )}
+
           <div className="lobby-roster">
             {room.players.map((p) => {
               const isAfk = !p.isBot && room.serverNow - p.lastSeenAt > 12000

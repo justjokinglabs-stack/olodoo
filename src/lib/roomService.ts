@@ -243,6 +243,9 @@ export async function joinRoom(
       }
     }
 
+    if (room.status !== 'lobby' || room.locked) {
+      throw new RoomError(409, 'ROOM_LOCKED', `Room ${roomCode} is not taking new players right now.`)
+    }
     const max = catalog.mechanics.maxPartyDevices
     if (room.players.length >= max) {
       throw new RoomError(409, 'ROOM_FULL', `Room ${roomCode} is full (${max} devices max).`)
@@ -350,13 +353,37 @@ export async function applyAction(
   })
 }
 
+const MAX_VIEWERS = 2
+
+/** Attaches a TV screen: returns its token once; only the hash is kept (D-011). */
+export async function addViewer(
+  repo: RoomRepo,
+  now: number,
+  roomCode: string,
+): Promise<{ viewerToken: string }> {
+  return mutateRoom(repo, roomCode, now, (room) => {
+    const viewers = room.viewers ?? []
+    if (viewers.length >= MAX_VIEWERS) {
+      throw new RoomError(409, 'VIEWER_LIMIT', `This room already has ${MAX_VIEWERS} TV screens.`)
+    }
+    const viewerToken = createSeatToken()
+    room.viewers = [...viewers, { id: createPlayerId(), tokenHash: hashToken(viewerToken), addedAt: now }]
+    room.version += 1
+    room.lastActionAt = now
+    return { write: 'game', result: { viewerToken } }
+  })
+}
+
 export async function getStage(
   repo: RoomRepo,
   catalog: GameCatalog,
   now: number,
-  roomCode: string,
+  input: { roomCode: string; token: string | null },
 ): Promise<{ room: ProjectedRoomState }> {
-  return mutateRoom(repo, roomCode, now, (room) => {
+  if (!input.token) throw tokenInvalid()
+  return mutateRoom(repo, input.roomCode, now, (room) => {
+    const token = input.token as string
+    if (!room.viewers?.some((v) => tokenMatches(v.tokenHash, token))) throw tokenInvalid()
     const changed = evaluateRoomTimeouts(room, catalog, now)
     return { write: changed ? 'game' : 'none', result: { room: projectRoomForStage(room, now) } }
   })

@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react'
 import { Icon, LINKED_MODE_CATALOG } from './ArcadePrimitives'
 import { PlayerDeviceFrame, type ExternalJoinCommand } from './PlayerDeviceFrame'
-import { TvStageView } from './TvStageView'
+import { obtainViewerToken, TvStageView } from './TvStageView'
 import type {
   LinkedGameMode,
   ProjectedRoomState,
@@ -54,6 +54,8 @@ export function OlodoExperience({ catalog }: { catalog: PublicCatalog }) {
       if (!hostData.session || !hostData.room) return
 
       const roomCode = hostData.session.roomCode
+      // The lab's TV gets its viewer token up front; TvStageView finds it in localStorage.
+      await obtainViewerToken(roomCode)
       const nextCommands: Record<number, ExternalJoinCommand> = {}
       const nonce = Date.now()
 

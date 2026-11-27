@@ -9,7 +9,29 @@ import {
   Sticker,
 } from './ArcadePrimitives'
 import { playArcadeSfx } from '@/lib/arcadeAudio'
-import type { ActiveRoomSummary, ProjectedRoomState } from '@/types/olodo'
+import type { ProjectedRoomState } from '@/types/olodo'
+
+const tokenKey = (code: string) => `olodo.viewer.${code}`
+
+/** The TV's viewer token for a room: reused from localStorage, else minted (a room allows 2 TVs). */
+export async function obtainViewerToken(code: string): Promise<string | null> {
+  try {
+    const saved = window.localStorage.getItem(tokenKey(code))
+    if (saved) return saved
+  } catch {
+    // storage blocked: mint a fresh one below
+  }
+  const res = await fetch(`/api/rooms/${encodeURIComponent(code)}/viewers`, { method: 'POST' })
+  if (!res.ok) return null
+  const { viewerToken } = (await res.json()) as { viewerToken?: string }
+  if (!viewerToken) return null
+  try {
+    window.localStorage.setItem(tokenKey(code), viewerToken)
+  } catch {
+    // keeps working until the page reloads
+  }
+  return viewerToken
+}
 
 export function TvStageView({
   initialRoomCode,
@@ -22,7 +44,6 @@ export function TvStageView({
 }) {
   const [codeInput, setCodeInput] = useState(initialRoomCode ?? '')
   const [watchingCode, setWatchingCode] = useState(initialRoomCode ?? '')
-  const [availableRooms, setAvailableRooms] = useState<ActiveRoomSummary[]>([])
   const [room, setRoom] = useState<ProjectedRoomState | null>(null)
   const [muted, setMuted] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -36,41 +57,32 @@ export function TvStageView({
     }
   }, [initialRoomCode])
 
-  // Discover active rooms so TV Stage auto-attaches if watchingCode isn't set yet
-  useEffect(() => {
-    let cancelled = false
-    const loadActive = async () => {
-      try {
-        const res = await fetch('/api/rooms', { cache: 'no-store' })
-        if (!res.ok) return
-        const data = (await res.json()) as { rooms?: ActiveRoomSummary[] }
-        if (!cancelled && data.rooms) {
-          setAvailableRooms(data.rooms)
-          if (!watchingCode && data.rooms[0]?.roomCode) {
-            setWatchingCode(data.rooms[0].roomCode)
-            setCodeInput(data.rooms[0].roomCode)
-          }
-        }
-      } catch {
-        // Ignore transient network errors
-      }
-    }
-    void loadActive()
-    const timer = window.setInterval(loadActive, 4000)
-    return () => {
-      cancelled = true
-      window.clearInterval(timer)
-    }
-  }, [watchingCode])
-
   const fetchStage = useCallback(
     async (targetCode: string) => {
       if (!targetCode) return
       try {
+        const token = await obtainViewerToken(targetCode)
+        if (!token) {
+          setError(`Could not attach to room ${targetCode}. It may have 2 TV screens already, or be gone.`)
+          return
+        }
         const res = await fetch(`/api/rooms/${encodeURIComponent(targetCode)}/stage`, {
           cache: 'no-store',
+          headers: { Authorization: `Bearer ${token}` },
         })
         if (!res.ok) {
+          if (res.status === 401) {
+            // Removed by the host: forget the token; WATCH asks for a new one.
+            try {
+              window.localStorage.removeItem(tokenKey(targetCode))
+            } catch {
+              // nothing to clear
+            }
+            setWatchingCode('')
+            setRoom(null)
+            setError('The host removed this TV screen. Press WATCH to reconnect.')
+            return
+          }
           setError(res.status === 410 ? 'This room has ended.' : `Room ${targetCode} not found.`)
           return
         }
@@ -134,19 +146,6 @@ export function TvStageView({
           >
             <Icon name="tv" size={14} /> WATCH
           </button>
-          {availableRooms.slice(0, 3).map((rm) => (
-            <button
-              type="button"
-              key={rm.roomCode}
-              className={`tv-room-chip ${watchingCode === rm.roomCode ? 'active' : ''}`}
-              onClick={() => {
-                setCodeInput(rm.roomCode)
-                setWatchingCode(rm.roomCode)
-              }}
-            >
-              {rm.roomCode} ({rm.playerCount}P)
-            </button>
-          ))}
           <button
             type="button"
             className={`tv-mute-btn ${muted ? 'muted' : ''}`}
@@ -160,8 +159,8 @@ export function TvStageView({
 
       {!room ? (
         <div className="tv-empty-card">
-          <Sticker tone="teal">NO ACTIVE STAGE LOCKED</Sticker>
-          <h2>Host a Party Room on any phone — or launch a 3-Phone Demo!</h2>
+          <Sticker tone="teal">NO ROOM CONNECTED</Sticker>
+          <h2>Type the Room Code from the host's phone above, or launch a 3-Phone Demo!</h2>
           {error && <p className="coral-text">{error}</p>}
           <ArcadeButton tone="amber" onClick={onLaunchDemoParty} className="tv-cta-narrow">
             LAUNCH 3-PHONE LINKED DEMO <Icon name="bolt" size={16} />

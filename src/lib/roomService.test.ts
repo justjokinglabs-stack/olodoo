@@ -3,6 +3,7 @@ import type { GameCatalog } from '@/types/olodo'
 import { evaluateRoomTimeouts } from './roomEngine'
 import { memoryRoomRepo, type RoomRepo } from './roomStore'
 import {
+  addViewer,
   applyAction,
   bearerToken,
   createSeatToken,
@@ -345,6 +346,7 @@ describe('timeouts catch up and idle rooms expire (P1.15)', () => {
     const p2 = await join(repo, h.session.roomCode, 'Ada')
     const read = (seat: SeatResult, now: number) =>
       getRoomState(repo, catalog, now, { roomCode: seat.session.roomCode, token: creds(seat) })
+    const { viewerToken } = await addViewer(repo, T0, h.session.roomCode)
 
     await read(h, T0 + 20 * MIN)
     await read(p2, T0 + 29 * MIN)
@@ -352,7 +354,9 @@ describe('timeouts catch up and idle rooms expire (P1.15)', () => {
     await expect(read(h, T0 + 31 * MIN)).rejects.toMatchObject(expired)
     await expect(act(repo, h, 'TOGGLE_READY', T0 + 31 * MIN)).rejects.toMatchObject(expired)
     await expect(join(repo, h.session.roomCode, 'Late', T0 + 31 * MIN)).rejects.toMatchObject(expired)
-    await expect(getStage(repo, catalog, T0 + 31 * MIN, h.session.roomCode)).rejects.toMatchObject(expired)
+    await expect(
+      getStage(repo, catalog, T0 + 31 * MIN, { roomCode: h.session.roomCode, token: viewerToken }),
+    ).rejects.toMatchObject(expired)
   })
 
   it('a game idle for 19 min is still live; at 21 min it is gone', async () => {
@@ -417,7 +421,8 @@ describe('heartbeat keeps the host (P1.02)', () => {
 
     await poll(repo, p2, T0 + 12_000)
     await poll(repo, p3, T0 + 18_000)
-    await getStage(repo, catalog, T0 + 21_000, h.session.roomCode)
+    const { viewerToken } = await addViewer(repo, T0, h.session.roomCode)
+    await getStage(repo, catalog, T0 + 21_000, { roomCode: h.session.roomCode, token: viewerToken })
     expect(await hostOf(repo, h.session.roomCode)).toBe(p3.session.playerId)
   })
 
@@ -453,5 +458,77 @@ describe('heartbeat keeps the host (P1.02)', () => {
     })
     expect(attempts).toBe(1)
     expect(room.roomCode).toBe(h.session.roomCode)
+  })
+})
+
+describe('TV viewers, room lock and lobby-only joins (P1.08)', () => {
+  const stage = (repo: RoomRepo, roomCode: string, token: string | null) =>
+    getStage(repo, catalog, T0, { roomCode, token })
+
+  it('a stage read needs a viewer token; a seat token is not one', async () => {
+    const repo = memoryRoomRepo()
+    const h = await host(repo)
+    await expect(stage(repo, h.session.roomCode, null)).rejects.toMatchObject({ status: 401, code: 'TOKEN_INVALID' })
+    await expect(stage(repo, h.session.roomCode, creds(h))).rejects.toMatchObject({ status: 401, code: 'TOKEN_INVALID' })
+    const { viewerToken } = await addViewer(repo, T0, h.session.roomCode)
+    expect((await stage(repo, h.session.roomCode, viewerToken)).room.roomCode).toBe(h.session.roomCode)
+    // Only the hash is stored.
+    const room = await stored(repo, h.session.roomCode)
+    expect(JSON.stringify(room.viewers)).not.toContain(viewerToken)
+  })
+
+  it('a third viewer is 409', async () => {
+    const repo = memoryRoomRepo()
+    const h = await host(repo)
+    await addViewer(repo, T0, h.session.roomCode)
+    await addViewer(repo, T0, h.session.roomCode)
+    await expect(addViewer(repo, T0, h.session.roomCode)).rejects.toMatchObject({ status: 409 })
+    await expect(addViewer(repo, T0, 'ZZZZ')).rejects.toMatchObject({ status: 404 })
+  })
+
+  it('the host removes a viewer, whose token then stops working; a non-host cannot', async () => {
+    const repo = memoryRoomRepo()
+    const h = await host(repo)
+    const p2 = await join(repo, h.session.roomCode, 'Ada')
+    const { viewerToken } = await addViewer(repo, T0, h.session.roomCode)
+    const viewerId = (await stored(repo, h.session.roomCode)).viewers![0].id
+
+    await expect(act(repo, p2, 'REMOVE_VIEWER', T0, { viewerId })).rejects.toMatchObject({ code: 'NOT_ALLOWED' })
+    const { room } = await act(repo, h, 'REMOVE_VIEWER', T0, { viewerId })
+    expect(room.viewers).toEqual([])
+    await expect(stage(repo, h.session.roomCode, viewerToken)).rejects.toMatchObject({ status: 401 })
+  })
+
+  it('only the host sees the viewer list', async () => {
+    const repo = memoryRoomRepo()
+    const h = await host(repo)
+    const p2 = await join(repo, h.session.roomCode, 'Ada')
+    await addViewer(repo, T0, h.session.roomCode)
+    const read = (seat: SeatResult) =>
+      getRoomState(repo, catalog, T0, { roomCode: h.session.roomCode, token: creds(seat) })
+    expect((await read(h)).room.viewers).toHaveLength(1)
+    expect((await read(p2)).room.viewers).toEqual([])
+  })
+
+  it('a locked lobby refuses a new join; unlocking reopens it; a non-host cannot lock', async () => {
+    const repo = memoryRoomRepo()
+    const h = await host(repo)
+    const p2 = await join(repo, h.session.roomCode, 'Ada')
+    await expect(act(repo, p2, 'TOGGLE_ROOM_LOCK')).rejects.toMatchObject({ code: 'NOT_ALLOWED' })
+    expect((await act(repo, h, 'TOGGLE_ROOM_LOCK')).room.locked).toBe(true)
+    await expect(join(repo, h.session.roomCode, 'Late')).rejects.toMatchObject({ status: 409, code: 'ROOM_LOCKED' })
+    // A seat holder still gets back in.
+    expect((await join(repo, h.session.roomCode, 'Ada', T0, creds(p2))).session.playerId).toBe(p2.session.playerId)
+    await act(repo, h, 'TOGGLE_ROOM_LOCK')
+    await expect(join(repo, h.session.roomCode, 'Late')).resolves.toBeDefined()
+  })
+
+  it('a join while playing is 409 ROOM_LOCKED, a reconnect with a valid token is fine', async () => {
+    const repo = memoryRoomRepo()
+    const h = await host(repo)
+    const p2 = await join(repo, h.session.roomCode, 'Ada')
+    await act(repo, h, 'START_MATCH')
+    await expect(join(repo, h.session.roomCode, 'Late')).rejects.toMatchObject({ status: 409, code: 'ROOM_LOCKED' })
+    expect((await join(repo, h.session.roomCode, 'Ada', T0, creds(p2))).session.playerId).toBe(p2.session.playerId)
   })
 })

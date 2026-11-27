@@ -80,6 +80,7 @@ function downloadBrowserFile(filename: string, content: string, mimeType: string
 }
 
 type AdminView = 'overview' | 'prompts' | 'stems' | 'mechanics' | 'audit'
+type SimulatorRole = 'host' | 'innocent' | 'fake_olodo' | 'jury'
 
 const PACK_MODE_LEGEND = [
   ['Fake Olodo', 'fake_olodo', 'lime'],
@@ -88,7 +89,9 @@ const PACK_MODE_LEGEND = [
   ['Fib & Flame', 'fib_flame', 'orange'],
   ['Crossfire', 'crossfire', 'gray'],
 ] as const
-type SimulatorRole = 'host' | 'innocent' | 'fake_olodo' | 'jury'
+
+// Same note as the admin fields in src/globals/GameMechanics.ts.
+const UNUSED_SETTING_NOTE = 'Not used by the game yet (see PLAN.md P2.24)'
 
 function MultiRolePhoneSimulator({
   role,
@@ -481,7 +484,7 @@ export function OpsStudio({
                     socialSkillsSeconds: 10,
                     multiAnswerSeconds: 5,
                     bluffInputSeconds: 20,
-                    hivemindSeconds: 7,
+                    hivemindSeconds: 6,
                     defaultStrikeThreshold: 3,
                     maxPartyDevices: 10,
                     juryConsensusMode: 'majority',
@@ -1575,12 +1578,12 @@ function MechanicsPanel({
           </header>
           {(
             [
-              ['enableOnScreenTimer', 'Enable On-Screen Timer', 'Visible urgency bar on phones'],
-              ['enableForfeitRandomizer', 'Forfeit Randomizer', 'Allow safe-forfeit rerolls'],
-              ['enableAudioHaptics', 'Audio & Haptic Cues', 'Bomb Link & panic cues'],
-              ['strictSafePlayMode', 'Strict Safe Play Mode', 'Required for all linked rooms'],
+              ['enableOnScreenTimer', 'Enable On-Screen Timer', 'Visible urgency bar on phones', false],
+              ['enableForfeitRandomizer', 'Forfeit Randomizer', UNUSED_SETTING_NOTE, true],
+              ['enableAudioHaptics', 'Audio & Haptic Cues', 'Bomb Link & panic cues', false],
+              ['strictSafePlayMode', 'Strict Safe Play Mode', UNUSED_SETTING_NOTE, true],
             ] as const
-          ).map(([field, label, desc], idx) => (
+          ).map(([field, label, desc, unused]) => (
             <div className="feature-row" key={field}>
               <span>
                 <strong>{label}</strong>
@@ -1588,10 +1591,9 @@ function MechanicsPanel({
               </span>
               <button
                 type="button"
-                className={`toggle ${draft[field] ? 'on' : ''} ${idx === 3 ? 'locked' : ''}`}
-                onClick={() =>
-                  idx !== 3 && setDraft({ ...draft, [field]: !draft[field] })
-                }
+                className={`toggle ${draft[field] ? 'on' : ''} ${unused ? 'locked' : ''} disabled:cursor-not-allowed`}
+                disabled={unused}
+                onClick={() => setDraft({ ...draft, [field]: !draft[field] })}
                 aria-label={label}
               >
                 <i />

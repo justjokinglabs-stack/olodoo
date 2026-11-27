@@ -3,6 +3,9 @@ import { revalidateMechanicsGlobal } from '../hooks/revalidateCatalog'
 
 const isPayloadAdmin: Access = ({ req }) => req.user?.collection === 'admins'
 
+// Admin display only (no field, type or validation change); P2.24 decides what they mean.
+const unused = { readOnly: true, description: 'Not used by the game yet (see PLAN.md P2.24)' }
+
 export const GameMechanics: GlobalConfig = {
   slug: 'game-mechanics',
   label: 'Game Mechanics',
@@ -28,6 +31,7 @@ export const GameMechanics: GlobalConfig = {
     {
       name: 'socialSkillsSeconds',
       type: 'number',
+      admin: unused,
       required: true,
       min: 5,
       max: 30,
@@ -36,6 +40,7 @@ export const GameMechanics: GlobalConfig = {
     {
       name: 'multiAnswerSeconds',
       type: 'number',
+      admin: unused,
       required: true,
       min: 3,
       max: 20,
@@ -108,6 +113,7 @@ export const GameMechanics: GlobalConfig = {
     {
       name: 'enableForfeitRandomizer',
       type: 'checkbox',
+      admin: unused,
       defaultValue: true,
     },
     {
@@ -118,6 +124,7 @@ export const GameMechanics: GlobalConfig = {
     {
       name: 'strictSafePlayMode',
       type: 'checkbox',
+      admin: unused,
       defaultValue: true,
     },
     {

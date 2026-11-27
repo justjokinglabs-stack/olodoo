@@ -335,7 +335,7 @@ export async function saveMechanicsOpsAction(
     socialSkillsSeconds: Math.min(30, Math.max(5, Number(input.socialSkillsSeconds ?? 10))),
     multiAnswerSeconds: Math.min(20, Math.max(3, Number(input.multiAnswerSeconds ?? 5))),
     bluffInputSeconds: Math.min(45, Math.max(10, Number(input.bluffInputSeconds ?? 20))),
-    hivemindSeconds: Math.min(15, Math.max(4, Number(input.hivemindSeconds ?? 7))),
+    hivemindSeconds: Math.min(15, Math.max(4, Number(input.hivemindSeconds ?? 6))),
     defaultStrikeThreshold: clampStrikeThreshold(Number(input.defaultStrikeThreshold)),
     maxPartyDevices: Math.min(12, Math.max(2, Number(input.maxPartyDevices ?? 10))),
     juryConsensusMode:

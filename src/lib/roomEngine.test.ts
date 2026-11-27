@@ -8,6 +8,7 @@ import {
   projectRoomForPlayer,
   projectRoomForStage,
   serializeRoomForDb,
+  stepAiBots,
   type AuthoritativeRoomData,
 } from './roomEngine'
 
@@ -138,6 +139,15 @@ function startedRoom(mode: LinkedGameMode, count = 3, strikeThreshold = 3) {
 
 const strikesOf = (room: AuthoritativeRoomData, id: string) =>
   room.players.find((p) => p.id === id)!.strikes
+
+/** A Hivemind round at its reveal, with p3 as the lone answer. */
+function hivemindReveal() {
+  const room = startedRoom('hivemind')
+  act(room, 'p1', 'SUBMIT_HIVEMIND', { answer: 'apple' })
+  act(room, 'p2', 'SUBMIT_HIVEMIND', { answer: 'apple' })
+  act(room, 'p3', 'SUBMIT_HIVEMIND', { answer: 'banana' })
+  return room
+}
 
 type ModeState = AuthoritativeRoomData['modeState']
 // Jury modes share one state type whose `kind` is a union, so plain Extract<> would give never.
@@ -315,9 +325,23 @@ describe('crossfire', () => {
 
   it('a misfired tile strikes the tapper', () => {
     const room = startedRoom('crossfire')
-    act(room, 'p2', 'TAP_CROSSFIRE_TILE', { tileLabel: 'NOT A TILE' })
+    // A tile on p2's own console that matches no active directive: the queued pair's label.
+    const queued = modeState(room, 'crossfire').remainingQueue[0].tileLabel
+    expect(act(room, 'p2', 'TAP_CROSSFIRE_TILE', { tileLabel: queued })).toEqual({})
     expect(room.status).toBe('forfeit')
     expect(strikesOf(room, 'p2')).toBe(1)
+  })
+
+  it('crossfire: a player cannot tap a tile that is not on their console', () => {
+    const room = startedRoom('crossfire')
+    const ms = modeState(room, 'crossfire')
+    const label = Object.values(ms.directivesByPlayer).find(Boolean)!.tileLabel
+    const outsider = Object.entries(ms.tilesByPlayer).find(([, tiles]) => !tiles.includes(label))![0]
+    expect(act(room, outsider, 'TAP_CROSSFIRE_TILE', { tileLabel: label }).code).toBe('INVALID_TARGET')
+    expect(act(room, outsider, 'TAP_CROSSFIRE_TILE', { tileLabel: 'NOT A TILE' }).code).toBe('INVALID_TARGET')
+    expect(ms.clearedCount).toBe(0)
+    expect(room.status).toBe('playing')
+    expect(strikesOf(room, outsider)).toBe(0)
   })
 })
 
@@ -352,20 +376,12 @@ describe('elimination and victory', () => {
     const juror = room.players.find((p) => p.id !== hot)!.id
     act(room, juror, 'JURY_VERDICT', { verdict: 'strike' })
     expect(room.players.find((p) => p.id === hot)!.eliminated).toBe(true)
-    act(room, juror, 'RESOLVE_FORFEIT')
+    expect(act(room, 'p1', 'RESOLVE_FORFEIT')).toEqual({})
     expect(room.status).toBe('victory')
   })
 })
 
 describe('strikes apply once per outcome', () => {
-  const hivemindReveal = () => {
-    const room = startedRoom('hivemind')
-    act(room, 'p1', 'SUBMIT_HIVEMIND', { answer: 'apple' })
-    act(room, 'p2', 'SUBMIT_HIVEMIND', { answer: 'apple' })
-    act(room, 'p3', 'SUBMIT_HIVEMIND', { answer: 'banana' })
-    return room
-  }
-
   it('blocker 6: confirming a reveal twice adds only one strike', () => {
     const room = hivemindReveal()
     act(room, 'p1', 'CONFIRM_ROUND_OUTCOME')
@@ -541,30 +557,124 @@ describe('persistence', () => {
   })
 })
 
-// Known bugs from the production roadmap's launch-blocker list. `it.fails` passes while the
-// bug exists; when phase 1 fixes one, its test starts failing — switch it to `it` then.
-describe('known bugs (fix in phase 1)', () => {
-  it.fails('blocker 10: a non-host cannot rewind a last stand by opening voting', () => {
+describe('who may act, and when', () => {
+  const codeOf = (room: AuthoritativeRoomData, id: string, type: string, payload = {}) =>
+    act(room, id, type, payload).code
+
+  it('blocker 10: a non-host cannot rewind a last stand by opening voting', () => {
     const room = startedRoom('fake_olodo')
     const ms = modeState(room, 'fake_olodo')
     ms.phase = 'last_stand'
-    act(room, 'p2', 'OPEN_VOTING')
+    expect(codeOf(room, 'p2', 'OPEN_VOTING')).toBe('NOT_ALLOWED')
+    expect(codeOf(room, 'p1', 'OPEN_VOTING')).toBe('PHASE_MISMATCH')
     expect(ms.phase).toBe('last_stand')
   })
 
-  it.fails('blocker 10: the hot-seat player cannot pass their own jury vote', () => {
+  it('blocker 10: the hot-seat player cannot pass their own jury vote', () => {
     const room = startedRoom('prompt_jury')
     const hot = modeState(room, 'prompt_jury').activePlayerId
-    act(room, hot, 'JURY_VERDICT', { verdict: 'valid' })
+    expect(codeOf(room, hot, 'JURY_VERDICT', { verdict: 'valid' })).toBe('NOT_ALLOWED')
     expect(room.round).toBe(1)
   })
 
-  it.fails('crossfire: a player cannot tap a tile that is not on their console', () => {
-    const room = startedRoom('crossfire')
-    const ms = modeState(room, 'crossfire')
-    const label = Object.values(ms.directivesByPlayer).find(Boolean)!.tileLabel
-    const outsider = Object.entries(ms.tilesByPlayer).find(([, tiles]) => !tiles.includes(label))![0]
-    act(room, outsider, 'TAP_CROSSFIRE_TILE', { tileLabel: label })
-    expect(ms.clearedCount).toBe(0)
+  it('room management: host only, in the right status', () => {
+    const lobby = makeRoom('hivemind')
+    expect(codeOf(lobby, 'p2', 'CONFIGURE_ROOM', { activeMode: 'crossfire' })).toBe('NOT_ALLOWED')
+    expect(lobby.activeMode).toBe('hivemind')
+    expect(codeOf(lobby, 'p2', 'ADD_DEMO_BOT')).toBe('NOT_ALLOWED')
+    expect(codeOf(lobby, 'p2', 'REMOVE_PLAYER', { targetPlayerId: 'p3' })).toBe('NOT_ALLOWED')
+    expect(codeOf(lobby, 'p1', 'REMOVE_PLAYER', { targetPlayerId: 'p9' })).toBe('INVALID_TARGET')
+    expect(codeOf(lobby, 'p1', 'SKIP_AFK_PHASE')).toBe('PHASE_MISMATCH')
+    expect(codeOf(lobby, 'p1', 'RETURN_TO_LOBBY')).toBe('PHASE_MISMATCH')
+    expect(lobby.players).toHaveLength(3)
+
+    const room = startedRoom('hivemind')
+    expect(codeOf(room, 'p1', 'CONFIGURE_ROOM', { activeMode: 'crossfire' })).toBe('PHASE_MISMATCH')
+    expect(room.activeMode).toBe('hivemind')
+    expect(codeOf(room, 'p1', 'ADD_DEMO_BOT')).toBe('PHASE_MISMATCH')
+    expect(codeOf(room, 'p1', 'START_MATCH')).toBe('PHASE_MISMATCH')
+    expect(codeOf(room, 'p2', 'TOGGLE_READY')).toBe('PHASE_MISMATCH')
+    expect(codeOf(room, 'p2', 'SKIP_AFK_PHASE')).toBe('NOT_ALLOWED')
+    expect(codeOf(room, 'p2', 'RETURN_TO_LOBBY')).toBe('NOT_ALLOWED')
+    expect(room.players).toHaveLength(3)
+    expect(room.status).toBe('playing')
+  })
+
+  it('the host can rematch or return to the lobby from victory', () => {
+    const room = startedRoom('hivemind')
+    room.status = 'victory'
+    expect(act(room, 'p1', 'START_MATCH')).toEqual({})
+    expect(room.status).toBe('playing')
+    room.status = 'victory'
+    expect(act(room, 'p1', 'RETURN_TO_LOBBY')).toEqual({})
+    expect(room.status).toBe('lobby')
+  })
+
+  it('only the host or a struck seat rerolls or resolves a forfeit', () => {
+    const room = hivemindReveal()
+    expect(codeOf(room, 'p1', 'RESOLVE_FORFEIT')).toBe('PHASE_MISMATCH')
+    act(room, 'p1', 'CONFIRM_ROUND_OUTCOME')
+    expect(room.forfeit?.failingPlayerIds).toEqual(['p3'])
+    expect(codeOf(room, 'p2', 'REROLL_FORFEIT')).toBe('NOT_ALLOWED')
+    expect(codeOf(room, 'p2', 'RESOLVE_FORFEIT')).toBe('NOT_ALLOWED')
+    expect(act(room, 'p3', 'REROLL_FORFEIT')).toEqual({})
+    expect(act(room, 'p3', 'RESOLVE_FORFEIT')).toEqual({})
+    expect(room.status).toBe('playing')
+  })
+
+  it('fake olodo: clues in speaking order, votes for another live player', () => {
+    const room = startedRoom('fake_olodo')
+    const ms = modeState(room, 'fake_olodo')
+    const [first, second] = ms.speakerOrder
+    expect(codeOf(room, second, 'SUBMIT_CLUE', { clue: 'hot' })).toBe('NOT_YOUR_TURN')
+    expect(act(room, first, 'SUBMIT_CLUE', { clue: 'hot' })).toEqual({})
+    expect(codeOf(room, first, 'SUBMIT_CLUE', { clue: 'again' })).toBe('NOT_YOUR_TURN')
+    expect(ms.clues).toEqual({ [first]: 'hot' })
+    expect(codeOf(room, first, 'CAST_VOTE', { targetPlayerId: second })).toBe('PHASE_MISMATCH')
+
+    expect(act(room, 'p1', 'OPEN_VOTING')).toEqual({})
+    expect(ms.phase).toBe('voting')
+    expect(codeOf(room, 'p1', 'OPEN_VOTING')).toBe('PHASE_MISMATCH')
+    expect(codeOf(room, 'p2', 'CAST_VOTE', { targetPlayerId: 'p2' })).toBe('INVALID_TARGET')
+    room.players[2].eliminated = true
+    expect(codeOf(room, 'p2', 'CAST_VOTE', { targetPlayerId: 'p3' })).toBe('INVALID_TARGET')
+    expect(ms.votes).toEqual({})
+  })
+
+  it('bomb link: no cap call before a pass, and never on your own pass', () => {
+    const room = startedRoom('bomb_link')
+    const ms = modeState(room, 'bomb_link')
+    const first = ms.holderId
+    const target = room.players.find((p) => p.id !== first)!.id
+    expect(codeOf(room, target, 'CALL_CAP')).toBe('PHASE_MISMATCH')
+    expect(act(room, first, 'FLING_BOMB', { targetPlayerId: target })).toEqual({})
+    expect(codeOf(room, first, 'CALL_CAP')).toBe('NOT_ALLOWED')
+    expect(ms.capVoterIds).toEqual([])
+  })
+
+  it('jury: only the hot seat claims an answer', () => {
+    const room = startedRoom('word_jury')
+    const ms = modeState(room, 'word_jury')
+    const juror = room.players.find((p) => p.id !== ms.activePlayerId)!.id
+    expect(codeOf(room, juror, 'CLAIM_SPOKEN', { claim: 'Strong' })).toBe('NOT_YOUR_TURN')
+    expect(ms.spokenClaim).toBe(null)
+  })
+
+  it('bots, which act through applyRoomAction too, still play within the rules', () => {
+    const room = makeRoom('prompt_jury')
+    room.players[1].isBot = true
+    room.players[2].isBot = true
+    act(room, 'p1', 'START_MATCH')
+    // Bot jurors wait for a human hot seat to claim an answer first.
+    if (modeState(room, 'prompt_jury').activePlayerId === 'p1') act(room, 'p1', 'CLAIM_SPOKEN')
+    for (let i = 0; i < 3 && room.round === 1; i += 1) stepAiBots(room, catalog, NOW)
+    expect(room.round).toBe(2)
+  })
+
+  it('unknown or inherited action types are rejected', () => {
+    const room = makeRoom('hivemind')
+    for (const type of ['DANCE', 'constructor', '__proto__', 'toString']) {
+      expect(codeOf(room, 'p1', type)).toBe('INVALID_REQUEST')
+    }
   })
 })

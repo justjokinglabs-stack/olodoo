@@ -1,7 +1,13 @@
 'use client'
 
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { ArcadeButton, Icon, Sticker, type IconName } from './ArcadePrimitives'
+import {
+  ArcadeButton,
+  Icon,
+  LINKED_MODE_CATALOG,
+  Sticker,
+  type IconName,
+} from './ArcadePrimitives'
 import { LinkedRoomScreen, PartyHubScreen } from './LinkedPartyViews'
 import { playArcadeSfx } from '@/lib/arcadeAudio'
 import {
@@ -564,8 +570,8 @@ export function PlayerDeviceFrame({
             </main>
             <footer className="game-footer-pills">
               <span>✓ Zero Install</span>
-              <span>5 Linked Games</span>
-              <span>100% Safe Play</span>
+              <span>{LINKED_MODE_CATALOG.length} Linked Games</span>
+              <span>Skippable Forfeits</span>
             </footer>
           </div>
         )}

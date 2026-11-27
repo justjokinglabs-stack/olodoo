@@ -94,8 +94,8 @@ async function fetchCatalogUncached(): Promise<GameCatalog> {
       sampleWords: rawSamples
         .map((item) => (item && typeof item === 'object' && 'word' in item ? String(item.word) : ''))
         .filter(Boolean),
-      chokeRate: Number(doc.chokeRate ?? 40),
-      attemptsCount: Number(doc.attemptsCount ?? 1000),
+      chokeRate: Number(doc.chokeRate ?? 0),
+      attemptsCount: Number(doc.attemptsCount ?? 0),
       active: doc.active !== false,
     }
   })

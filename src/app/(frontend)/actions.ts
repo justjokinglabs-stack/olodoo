@@ -241,8 +241,9 @@ export async function addStemOpsAction(input: {
         timerSeconds: Math.min(15, Math.max(3, Number(input.timerSeconds || 5))),
         validWordCount: density.count,
         sampleWords: density.samples.slice(0, 6).map((word) => ({ word })),
-        chokeRate: 42,
-        attemptsCount: 100,
+        // A new stem has no play history; invented stats would show on the studio board.
+        chokeRate: 0,
+        attemptsCount: 0,
         active: true,
       },
     })

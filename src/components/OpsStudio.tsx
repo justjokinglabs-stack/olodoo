@@ -80,6 +80,14 @@ function downloadBrowserFile(filename: string, content: string, mimeType: string
 }
 
 type AdminView = 'overview' | 'prompts' | 'stems' | 'mechanics' | 'audit'
+
+const PACK_MODE_LEGEND = [
+  ['Fake Olodo', 'fake_olodo', 'lime'],
+  ['Bomb Link', 'bomb_link', 'cyan'],
+  ['Hivemind', 'hivemind', 'violet'],
+  ['Fib & Flame', 'fib_flame', 'orange'],
+  ['Crossfire', 'crossfire', 'gray'],
+] as const
 type SimulatorRole = 'host' | 'innocent' | 'fake_olodo' | 'jury'
 
 function MultiRolePhoneSimulator({
@@ -184,12 +192,6 @@ function MultiRolePhoneSimulator({
         </div>
         <div className="home-bar" />
       </div>
-      <div className="latency">
-        <span>
-          <i /> PAYLOAD SYNCED
-        </span>
-        <strong>28ms</strong>
-      </div>
     </div>
   )
 }
@@ -198,10 +200,12 @@ export function OpsStudio({
   catalog,
   liveRooms,
   auditLogs,
+  adminEmail,
 }: {
   catalog: GameCatalog
   liveRooms: ActiveRoomSummary[]
   auditLogs: CatalogAuditEntry[]
+  adminEmail: string | null
 }) {
   const router = useRouter()
   const [isPending, startTransition] = useTransition()
@@ -298,8 +302,7 @@ export function OpsStudio({
               <span className="edge-bar-fill" />
             </div>
             <footer>
-              <span>{liveRooms.length} live rooms</span>
-              <b>28ms avg</b>
+              <span>{liveRooms.length} recent rooms</span>
             </footer>
           </div>
           <Link href="/admin" className="cms-direct-link">
@@ -329,7 +332,7 @@ export function OpsStudio({
             <div className="rooms">
               <i />
               <span>
-                <strong>{liveRooms.length}</strong> LINKED ROOMS
+                <strong>{liveRooms.length}</strong> RECENT ROOMS
               </span>
             </div>
             <button
@@ -356,6 +359,7 @@ export function OpsStudio({
                 partyPacks={partyPacks}
                 liveRooms={liveRooms}
                 auditLogs={auditLogs}
+                adminEmail={adminEmail}
                 onOpenStems={() => setView('stems')}
               />
             )}
@@ -436,8 +440,8 @@ export function OpsStudio({
                     timerSeconds: input.timerSeconds,
                     validWordCount: density.count,
                     sampleWords: density.samples.slice(0, 6),
-                    chokeRate: 44,
-                    attemptsCount: 100,
+                    chokeRate: 0,
+                    attemptsCount: 0,
                     active: true,
                   }
                   setStems((prev) => [
@@ -518,6 +522,7 @@ function OverviewPanel({
   partyPacks,
   liveRooms,
   auditLogs,
+  adminEmail,
   onOpenStems,
 }: {
   prompts: CatalogPrompt[]
@@ -525,13 +530,21 @@ function OverviewPanel({
   partyPacks: CatalogPartyPack[]
   liveRooms: ActiveRoomSummary[]
   auditLogs: CatalogAuditEntry[]
+  adminEmail: string | null
   onOpenStems: () => void
 }) {
-  const totalDevices = liveRooms.reduce((acc, r) => acc + r.playerCount, 0)
+  // Every figure here is counted from the loaded data; the stem floor is the Stems collection's validator.
+  const totalSeats = liveRooms.reduce((acc, r) => acc + r.playerCount, 0)
+  const stockedPackModes = new Set(partyPacks.map((p) => p.gameMode)).size
   const kpis = [
-    ['LINKED PARTY ROOMS', `${liveRooms.length} ACTIVE`, `${totalDevices} connected phones`, 'cyan'],
-    ['PARTY PACK INVENTORY', `${partyPacks.length} PACKS`, '5 multiplayer engines', 'lime'],
-    ['CLASSIC PROMPT CARDS', `${prompts.filter((p) => p.active).length} / ${prompts.length}`, '100% safe-play verified', 'orange'],
+    ['RECENT PARTY ROOMS', `${liveRooms.length} ROOMS`, `${totalSeats} seats in them`, 'cyan'],
+    [
+      'PARTY PACK INVENTORY',
+      `${partyPacks.length} PACKS`,
+      `${stockedPackModes} of ${PACK_MODE_LEGEND.length} pack modes stocked`,
+      'lime',
+    ],
+    ['CLASSIC PROMPT CARDS', `${prompts.filter((p) => p.active).length} / ${prompts.length}`, 'active / total', 'orange'],
     ['VALIDATED WORD STEMS', `${stems.length} STEMS`, 'Min 30-word floor', 'violet'],
   ] as const
 
@@ -540,8 +553,8 @@ function OverviewPanel({
       <div className="admin-title">
         <div>
           <span className="eyebrow">MISSION CONTROL</span>
-          <h1>Good evening, Dami.</h1>
-          <p>Real-time Payload inventory and linked multiplayer room telemetry.</p>
+          <h1 className="wrap-anywhere">{adminEmail ? `Hello, ${adminEmail}.` : 'Hello.'}</h1>
+          <p>Payload inventory and the most recently updated rooms, as of the last refresh.</p>
         </div>
         <Link href="/?lab=1" className="primary-btn">
           <Icon name="users" size={14} /> Open 3-Phone Linked Stage
@@ -574,9 +587,9 @@ function OverviewPanel({
           <header>
             <div>
               <h3>Linked Multiplayer Mode Share</h3>
-              <p>Active party packs across 5 linked modes</p>
+              <p>Party packs per pack-based mode (the jury modes use stems and prompts)</p>
             </div>
-            <Sticker tone="dark">5 MODES</Sticker>
+            <Sticker tone="dark">{PACK_MODE_LEGEND.length} MODES</Sticker>
           </header>
           <div className="donut-row">
             <div className="donut">
@@ -586,15 +599,7 @@ function OverviewPanel({
               </div>
             </div>
             <div className="legend">
-              {(
-                [
-                  ['Fake Olodo', 'fake_olodo', 'lime'],
-                  ['Bomb Link', 'bomb_link', 'cyan'],
-                  ['Hivemind', 'hivemind', 'violet'],
-                  ['Fib & Flame', 'fib_flame', 'orange'],
-                  ['Crossfire', 'crossfire', 'gray'],
-                ] as const
-              ).map(([label, key, color]) => {
+              {PACK_MODE_LEGEND.map(([label, key, color]) => {
                 const count = partyPacks.filter((p) => p.gameMode === key).length
                 return (
                   <div key={key}>
@@ -612,9 +617,9 @@ function OverviewPanel({
           <header>
             <div>
               <h3>The Hesitation Board</h3>
-              <p>Top choke stems from Payload catalog</p>
+              <p>Choke rates as stored in Payload; gameplay does not record them yet</p>
             </div>
-            <Sticker tone="dark">LIVE</Sticker>
+            <Sticker tone="dark">STORED</Sticker>
           </header>
           {stems.slice(0, 4).map((s, idx) => (
             <div className="choke-row" key={s.letters}>
@@ -1358,7 +1363,7 @@ function StemLabPanel({
               })
             }
           >
-            Add to production ({stems.length} active)
+            Add to production ({stems.filter((s) => s.active).length} active)
           </button>
         </article>
 
@@ -1635,7 +1640,7 @@ function AuditPanel({
       ),
     ]
     downloadBrowserFile('olodo-audit-log.csv', lines.join('\n'), 'text/csv;charset=utf-8')
-    onExportNotify(`Exported ${filtered.length} immutable audit records to olodo-audit-log.csv.`)
+    onExportNotify(`Exported ${filtered.length} audit records to olodo-audit-log.csv.`)
   }
 
   const exportAuditJson = () => {
@@ -1649,7 +1654,7 @@ function AuditPanel({
       2,
     )
     downloadBrowserFile('olodo-audit-log.json', bundle, 'application/json')
-    onExportNotify(`Exported ${filtered.length} signed audit records to olodo-audit-log.json.`)
+    onExportNotify(`Exported ${filtered.length} audit records to olodo-audit-log.json.`)
   }
 
   return (
@@ -1658,7 +1663,7 @@ function AuditPanel({
         <div>
           <span className="eyebrow">SYSTEM SAFETY</span>
           <h1>Audit &amp; Rollback</h1>
-          <p>Immutable Payload history of every catalog &amp; mechanics mutation.</p>
+          <p>Payload history of catalog &amp; mechanics changes.</p>
         </div>
         <div className="admin-actions">
           <button type="button" className="secondary-btn" onClick={exportAuditCsv}>
@@ -1685,7 +1690,7 @@ function AuditPanel({
       <article className="panel audit-table">
         <header>
           <div>
-            <h3>Immutable Audit Log</h3>
+            <h3>Audit Log</h3>
             <p>Stored in Payload `audit-logs` · {auditLogs.length} recent events</p>
           </div>
         </header>
@@ -1726,7 +1731,7 @@ function AuditPanel({
           <div className="edit-modal" onClick={(e) => e.stopPropagation()}>
             <header>
               <div>
-                <span className="eyebrow">IMMUTABLE AUDIT PAYLOAD</span>
+                <span className="eyebrow">AUDIT PAYLOAD</span>
                 <h2>Diff Snapshot</h2>
               </div>
               <button type="button" onClick={() => setSelectedJson(null)}>

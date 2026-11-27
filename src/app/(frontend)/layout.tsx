@@ -26,11 +26,11 @@ const spaceMono = Space_Mono({
   variable: "--font-mono",
 })
 
-const defaultTitle = "OLODO UPRISING — Party Game & Ops Studio"
+const defaultTitle = "OLODO UPRISING — Party Game"
 const title = makeSiteSettings.title ?? defaultTitle
 const description =
   makeSiteSettings.description ??
-  "Pass-and-play & linked multi-device party games powered by Ops Studio v1.0"
+  "Pass-and-play and linked multi-phone party games."
 const favicon = makeSiteSettings.icons?.icon ?? "/favicon.svg"
 const socialImage = makeSiteSettings.openGraph?.image
 const googleAnalyticsId = sanitizeHtmlAttribute(

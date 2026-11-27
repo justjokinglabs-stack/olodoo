@@ -16,5 +16,12 @@ export default async function StudioPage() {
     listRecentActiveRooms(),
     getRecentAuditLogs(user),
   ])
-  return <OpsStudio catalog={catalog} liveRooms={liveRooms} auditLogs={auditLogs} />
+  return (
+    <OpsStudio
+      catalog={catalog}
+      liveRooms={liveRooms}
+      auditLogs={auditLogs}
+      adminEmail={user.email ?? null}
+    />
+  )
 }

@@ -1,7 +1,7 @@
 'use server'
 
 import { headers } from 'next/headers'
-import { clampStrikeThreshold } from '@/lib/gameLimits'
+import { clampStrikeThreshold, clampToLimit, MECHANIC_LIMITS } from '@/lib/gameLimits'
 import { getPayloadClient } from '@/lib/payload'
 import { evaluateStemDensity } from '@/lib/stemDictionary'
 import type {
@@ -238,7 +238,7 @@ export async function addStemOpsAction(input: {
         slug: density.stem.toLowerCase(),
         tier: input.tier,
         difficulty: input.difficulty,
-        timerSeconds: Math.min(15, Math.max(3, Number(input.timerSeconds || 5))),
+        timerSeconds: clampToLimit(MECHANIC_LIMITS.stemTimerSeconds, input.timerSeconds || undefined),
         validWordCount: density.count,
         sampleWords: density.samples.slice(0, 6).map((word) => ({ word })),
         // A new stem has no play history; invented stats would show on the studio board.
@@ -304,7 +304,7 @@ export async function savePartyPackOpsAction(input: {
         promptText,
         secretWord: input.secretWord?.trim() || null,
         truthAnswer: input.truthAnswer?.trim() || null,
-        timerSeconds: Math.min(90, Math.max(5, Number(input.timerSeconds || 20))),
+        timerSeconds: clampToLimit(MECHANIC_LIMITS.bluffPromptTimerSeconds, input.timerSeconds || undefined),
         difficulty: input.difficulty || 'Medium',
         active: true,
       },
@@ -331,13 +331,13 @@ export async function saveMechanicsOpsAction(
   const { payload, user } = admin
 
   const sanitized = {
-    quickFireSeconds: Math.min(15, Math.max(3, Number(input.quickFireSeconds ?? 5))),
-    socialSkillsSeconds: Math.min(30, Math.max(5, Number(input.socialSkillsSeconds ?? 10))),
-    multiAnswerSeconds: Math.min(20, Math.max(3, Number(input.multiAnswerSeconds ?? 5))),
-    bluffInputSeconds: Math.min(45, Math.max(10, Number(input.bluffInputSeconds ?? 20))),
-    hivemindSeconds: Math.min(15, Math.max(4, Number(input.hivemindSeconds ?? 6))),
+    quickFireSeconds: clampToLimit(MECHANIC_LIMITS.quickFireSeconds, input.quickFireSeconds),
+    socialSkillsSeconds: clampToLimit(MECHANIC_LIMITS.socialSkillsSeconds, input.socialSkillsSeconds),
+    multiAnswerSeconds: clampToLimit(MECHANIC_LIMITS.multiAnswerSeconds, input.multiAnswerSeconds),
+    bluffInputSeconds: clampToLimit(MECHANIC_LIMITS.bluffInputSeconds, input.bluffInputSeconds),
+    hivemindSeconds: clampToLimit(MECHANIC_LIMITS.hivemindSeconds, input.hivemindSeconds),
     defaultStrikeThreshold: clampStrikeThreshold(Number(input.defaultStrikeThreshold)),
-    maxPartyDevices: Math.min(12, Math.max(2, Number(input.maxPartyDevices ?? 10))),
+    maxPartyDevices: clampToLimit(MECHANIC_LIMITS.maxPartyDevices, input.maxPartyDevices),
     juryConsensusMode:
       input.juryConsensusMode === 'two_votes' || input.juryConsensusMode === 'host_override'
         ? input.juryConsensusMode

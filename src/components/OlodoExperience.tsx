@@ -94,7 +94,7 @@ export function OlodoExperience({ catalog }: { catalog: GameCatalog }) {
             'Content-Type': 'application/json',
             Authorization: `Bearer ${hostData.session.seatToken}`,
           },
-          body: JSON.stringify({ type: 'START_MATCH' }),
+          body: JSON.stringify({ type: 'START_MATCH', clientActionId: crypto.randomUUID() }),
         })
       }
 

@@ -68,7 +68,7 @@ describe('room routes', () => {
     expect(((await state.json()) as { room: { players: unknown[] } }).room.players).toHaveLength(2)
 
     const acted = await sendAction(
-      post(`http://x/api/rooms/${code}/action`, { type: 'START_MATCH' }, auth),
+      post(`http://x/api/rooms/${code}/action`, { type: 'START_MATCH', clientActionId: 'start-1' }, auth),
       params(code),
     )
     expect(acted.status).toBe(200)
@@ -91,6 +91,7 @@ describe('room routes', () => {
     const byBody = await sendAction(
       post(`http://x/api/rooms/${code}/action`, {
         type: 'TOGGLE_READY',
+        clientActionId: 'ready-1',
         playerId: session.playerId,
         playerSecret: session.seatToken,
       }),

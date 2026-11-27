@@ -288,8 +288,22 @@ function parseAction(body: Record<string, unknown>) {
   if (!type) throw invalid('Missing or invalid action type.')
   const raw = body.payload ?? {}
   if (typeof raw !== 'object' || Array.isArray(raw)) throw invalid('Action payload must be an object.')
-  return { type, payload: raw as Record<string, unknown> }
+  const { clientActionId, expectedVersion } = body
+  if (typeof clientActionId !== 'string' || !/^[A-Za-z0-9_-]{1,64}$/.test(clientActionId)) {
+    throw invalid('clientActionId must be 1–64 letters, digits, "-" or "_".')
+  }
+  if (expectedVersion !== undefined && !(Number.isInteger(expectedVersion) && Number(expectedVersion) >= 1)) {
+    throw invalid('expectedVersion must be a positive whole number.')
+  }
+  return {
+    type,
+    payload: raw as Record<string, unknown>,
+    clientActionId,
+    expectedVersion: expectedVersion as number | undefined,
+  }
 }
+
+const RECENT_ACTIONS_KEPT = 32
 
 export async function applyAction(
   repo: RoomRepo,
@@ -301,11 +315,24 @@ export async function applyAction(
   const action = parseAction(input.body)
   return mutateRoom(repo, input.roomCode, now, (room) => {
     const playerId = requireSeat(room, input.token)
+    const recent = room.recentActions?.[playerId] ?? []
+    // A retried tap whose first try already landed: answer with the room instead of re-applying.
+    if (recent.includes(action.clientActionId)) {
+      return { write: 'none', result: { room: projectRoomForPlayer(room, playerId, now) } }
+    }
     // Acting counts as being seen, before failover runs.
     const seat = room.players.find((p) => p.id === playerId)
     if (seat) seat.lastSeenAt = now
     evaluateRoomTimeouts(room, catalog, now)
-    const outcome = applyRoomAction(room, playerId, action, catalog, now)
+    if (action.expectedVersion !== undefined && action.expectedVersion !== room.version) {
+      throw new RoomError(
+        409,
+        'VERSION_CONFLICT',
+        'The room changed before your tap landed. Check it and tap again.',
+        projectRoomForPlayer(room, playerId, now),
+      )
+    }
+    const outcome = applyRoomAction(room, playerId, { type: action.type, payload: action.payload }, catalog, now)
     if (outcome.error) {
       // P1.09 adds a stable `code` to engine rejections; until then they share one.
       const code = 'code' in outcome && typeof outcome.code === 'string' ? outcome.code : 'ACTION_REJECTED'
@@ -314,6 +341,11 @@ export async function applyAction(
     // Let bots react straight away to human actions (clues, votes, consensus).
     stepAiBots(room, catalog, now)
     room.lastActionAt = now
+    // Only accepted actions are remembered: a rejection is never saved, so its retry is re-checked.
+    room.recentActions = {
+      ...room.recentActions,
+      [playerId]: [...recent, action.clientActionId].slice(-RECENT_ACTIONS_KEPT),
+    }
     return { write: 'game', result: { room: projectRoomForPlayer(room, playerId, now) } }
   })
 }

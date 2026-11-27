@@ -172,6 +172,8 @@ export interface AuthoritativeRoomData {
   modeState: ServerModeState
   /** Last host, join or accepted action (not presence or timers); idle expiry counts from it. */
   lastActionAt?: number
+  /** Per seat, the clientActionIds of its last 32 accepted actions, for replaying retries. */
+  recentActions?: Record<string, string[]>
 }
 
 function survivingPlayers(players: RoomPlayer[]): RoomPlayer[] {
@@ -1692,6 +1694,10 @@ export function hydrateRoomDoc(doc: Record<string, unknown>): AuthoritativeRoomD
     ghostFeed,
     modeState: innerMode,
     lastActionAt: typeof modeObj.__lastActionAt === 'number' ? modeObj.__lastActionAt : undefined,
+    recentActions:
+      modeObj.__recentActions && typeof modeObj.__recentActions === 'object'
+        ? (modeObj.__recentActions as Record<string, string[]>)
+        : undefined,
   }
 }
 
@@ -1711,6 +1717,7 @@ export function serializeRoomForDb(room: AuthoritativeRoomData, now = Date.now()
       __forfeit: room.forfeit,
       __ghostFeed: room.ghostFeed ?? [],
       __lastActionAt: room.lastActionAt,
+      __recentActions: room.recentActions,
     },
     lastActivityAt: new Date(now).toISOString(),
   }

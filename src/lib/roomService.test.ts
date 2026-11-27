@@ -71,7 +71,7 @@ const act = (repo: RoomRepo, seat: SeatResult, type: string, now = T0, payload =
   applyAction(repo, catalog, now, {
     roomCode: seat.session.roomCode,
     token: seat.session.seatToken,
-    body: { type, payload },
+    body: { type, payload, clientActionId: crypto.randomUUID() },
   })
 
 const stored = async (repo: RoomRepo, code: string) => (await repo.findByCode(code))!.room
@@ -168,6 +168,75 @@ describe('compare-and-set room writes (P1.07)', () => {
     const rejected = await act(repo, h, 'START_MATCH').catch((e: unknown) => e)
     expect(rejected).toBeInstanceOf(RoomError)
     expect(rejected).toMatchObject({ status: 422, room: { roomCode: code } })
+  })
+})
+
+describe('retry-safe actions (P1.14)', () => {
+  const send = (repo: RoomRepo, seat: SeatResult, body: Record<string, unknown>) =>
+    applyAction(repo, catalog, T0, { roomCode: seat.session.roomCode, token: seat.session.seatToken, body })
+
+  it('the same clientActionId sent twice applies once and returns the same result', async () => {
+    const repo = memoryRoomRepo()
+    const h = await host(repo)
+    const tap = { type: 'TOGGLE_READY', clientActionId: 'tap-1' }
+
+    const first = await send(repo, h, tap)
+    const retry = await send(repo, h, tap)
+
+    expect(retry).toEqual(first)
+    const room = await stored(repo, h.session.roomCode)
+    expect(room.players[0].isReady).toBe(false)
+    expect(room.version).toBe(2)
+  })
+
+  it('ids are kept per seat', async () => {
+    const repo = memoryRoomRepo()
+    const h = await host(repo)
+    const p2 = await join(repo, h.session.roomCode, 'Ada')
+
+    await send(repo, h, { type: 'TOGGLE_READY', clientActionId: 'same' })
+    await send(repo, p2, { type: 'TOGGLE_READY', clientActionId: 'same' })
+    expect((await stored(repo, h.session.roomCode)).players.map((p) => p.isReady)).toEqual([false, false])
+  })
+
+  it('a stale expectedVersion gets 409 VERSION_CONFLICT with the room', async () => {
+    const repo = memoryRoomRepo()
+    const h = await host(repo)
+    await join(repo, h.session.roomCode, 'Ada')
+
+    const failure = await send(repo, h, { type: 'START_MATCH', clientActionId: 's1', expectedVersion: 1 }).catch(
+      (e: unknown) => e,
+    )
+    expect(failure).toMatchObject({ status: 409, code: 'VERSION_CONFLICT', room: { version: 2, status: 'lobby' } })
+    expect((await stored(repo, h.session.roomCode)).status).toBe('lobby')
+
+    const started = await send(repo, h, { type: 'START_MATCH', clientActionId: 's2', expectedVersion: 2 })
+    expect(started.room.status).toBe('playing')
+  })
+
+  it('the 33rd id evicts the oldest', async () => {
+    const repo = memoryRoomRepo()
+    const h = await host(repo)
+    for (let i = 0; i <= 32; i += 1) await send(repo, h, { type: 'TOGGLE_READY', clientActionId: `t${i}` })
+    const versionOf = async () => (await stored(repo, h.session.roomCode)).version
+    const before = await versionOf()
+
+    await send(repo, h, { type: 'TOGGLE_READY', clientActionId: 't1' })
+    expect(await versionOf()).toBe(before)
+    await send(repo, h, { type: 'TOGGLE_READY', clientActionId: 't0' })
+    expect(await versionOf()).toBe(before + 1)
+  })
+
+  it('rejects a missing or oversized clientActionId and a bad expectedVersion', async () => {
+    const repo = memoryRoomRepo()
+    const h = await host(repo)
+    const bad = { status: 400, code: 'INVALID_REQUEST' }
+
+    await expect(send(repo, h, { type: 'TOGGLE_READY' })).rejects.toMatchObject(bad)
+    await expect(send(repo, h, { type: 'TOGGLE_READY', clientActionId: 'x'.repeat(65) })).rejects.toMatchObject(bad)
+    await expect(
+      send(repo, h, { type: 'TOGGLE_READY', clientActionId: 'ok', expectedVersion: '2' }),
+    ).rejects.toMatchObject(bad)
   })
 })
 

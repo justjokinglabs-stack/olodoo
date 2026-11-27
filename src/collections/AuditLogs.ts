@@ -5,7 +5,7 @@ const isPayloadAdmin: Access = ({ req }) => req.user?.collection === 'admins'
 export const AuditLogs: CollectionConfig = {
   slug: 'audit-logs',
   access: {
-    read: () => true,
+    read: isPayloadAdmin,
     create: isPayloadAdmin,
     update: () => false,
     delete: isPayloadAdmin,

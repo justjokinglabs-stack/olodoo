@@ -91,7 +91,6 @@ const catalog: GameCatalog = {
     strictSafePlayMode: true,
     safeForfeits: ['Do a dramatic gasp.', 'Narrate your walk.'],
   },
-  auditLogs: [],
   generatedAt: new Date(NOW).toISOString(),
 }
 

@@ -98,12 +98,20 @@ export interface CatalogAuditEntry {
   diffSnapshot?: Record<string, unknown> | null
 }
 
+/** Server-only: party packs hold secret words and true answers (D-016). */
 export interface GameCatalog {
   prompts: CatalogPrompt[]
   stems: CatalogStem[]
   partyPacks: CatalogPartyPack[]
   mechanics: CatalogMechanics
-  auditLogs: CatalogAuditEntry[]
+  generatedAt: string
+}
+
+/** Safe to send to browsers: active prompts and stems plus settings, no party packs. */
+export interface PublicCatalog {
+  prompts: CatalogPrompt[]
+  stems: CatalogStem[]
+  mechanics: CatalogMechanics
   generatedAt: string
 }
 

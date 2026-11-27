@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server'
 import { getPayloadClient } from '@/lib/payload'
-import { getCachedGameCatalog } from '@/lib/catalog'
+import { getServerCatalog } from '@/lib/serverCatalog'
 import { listRecentActiveRooms } from '@/lib/studioData'
 import {
   createPlayerId,
@@ -43,7 +43,7 @@ export async function POST(request: Request) {
   }
 
   const payload = await getPayloadClient()
-  const catalog = await getCachedGameCatalog()
+  const catalog = await getServerCatalog()
   const now = Date.now()
 
   if (intent === 'host') {

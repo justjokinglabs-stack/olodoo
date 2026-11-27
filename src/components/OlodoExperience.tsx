@@ -5,15 +5,15 @@ import { Icon, LINKED_MODE_CATALOG } from './ArcadePrimitives'
 import { PlayerDeviceFrame, type ExternalJoinCommand } from './PlayerDeviceFrame'
 import { TvStageView } from './TvStageView'
 import type {
-  GameCatalog,
   LinkedGameMode,
   ProjectedRoomState,
+  PublicCatalog,
   RoomSessionCredentials,
 } from '@/types/olodo'
 
 type ExperienceMode = 'solo' | 'linkedStage' | 'tvStage'
 
-export function OlodoExperience({ catalog }: { catalog: GameCatalog }) {
+export function OlodoExperience({ catalog }: { catalog: PublicCatalog }) {
   const [experience, setExperience] = useState<ExperienceMode>('solo')
   const [stageCount, setStageCount] = useState<3 | 4>(3)
   const [quickMode, setQuickMode] = useState<LinkedGameMode>('fake_olodo')

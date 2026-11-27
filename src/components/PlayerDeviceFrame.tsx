@@ -6,10 +6,10 @@ import { LinkedRoomScreen, PartyHubScreen } from './LinkedPartyViews'
 import { playArcadeSfx } from '@/lib/arcadeAudio'
 import type {
   CatalogPrompt,
-  GameCatalog,
   LinkedGameMode,
   ProjectedRoomState,
   PromptCategory,
+  PublicCatalog,
   RoomSessionCredentials,
 } from '@/types/olodo'
 
@@ -142,7 +142,7 @@ export function PlayerDeviceFrame({
   externalJoin,
   onOpenTvStage,
 }: {
-  catalog: GameCatalog
+  catalog: PublicCatalog
   slotIndex?: number
   slotLabel?: string
   defaultPlayerName?: string

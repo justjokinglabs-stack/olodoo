@@ -14,6 +14,7 @@ import {
 } from '@/app/(frontend)/actions'
 import type {
   ActiveRoomSummary,
+  CatalogAuditEntry,
   CatalogMechanics,
   CatalogPartyPack,
   CatalogPrompt,
@@ -195,9 +196,11 @@ function MultiRolePhoneSimulator({
 export function OpsStudio({
   catalog,
   liveRooms,
+  auditLogs,
 }: {
   catalog: GameCatalog
   liveRooms: ActiveRoomSummary[]
+  auditLogs: CatalogAuditEntry[]
 }) {
   const router = useRouter()
   const [isPending, startTransition] = useTransition()
@@ -351,7 +354,7 @@ export function OpsStudio({
                 stems={stems}
                 partyPacks={partyPacks}
                 liveRooms={liveRooms}
-                auditLogs={catalog.auditLogs}
+                auditLogs={auditLogs}
                 onOpenStems={() => setView('stems')}
               />
             )}
@@ -463,7 +466,7 @@ export function OpsStudio({
             )}
             {view === 'audit' && (
               <AuditPanel
-                auditLogs={catalog.auditLogs}
+                auditLogs={auditLogs}
                 searchQuery={globalQuery}
                 onExportNotify={notify}
                 onRollback={() => {
@@ -520,7 +523,7 @@ function OverviewPanel({
   stems: CatalogStem[]
   partyPacks: CatalogPartyPack[]
   liveRooms: ActiveRoomSummary[]
-  auditLogs: GameCatalog['auditLogs']
+  auditLogs: CatalogAuditEntry[]
   onOpenStems: () => void
 }) {
   const totalDevices = liveRooms.reduce((acc, r) => acc + r.playerCount, 0)
@@ -1601,7 +1604,7 @@ function AuditPanel({
   onExportNotify,
   onRollback,
 }: {
-  auditLogs: GameCatalog['auditLogs']
+  auditLogs: CatalogAuditEntry[]
   searchQuery: string
   onExportNotify: (msg: string) => void
   onRollback: () => void

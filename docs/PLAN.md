@@ -661,6 +661,134 @@ Olodo Uprising is a phone party game, with Pass & Play on one phone and Linked P
 
 ---
 
+### P1.22 — Deal the next round when every failing player is gone
+
+**Why:** A room gets stuck: if every failing player was removed, `triggerStrikeForfeit` only adds 1 to `round`, and every request runs the 10-step timeout cap.
+
+**Files/areas:** `src/lib/roomEngine.ts` `triggerStrikeForfeit`, `evaluateRoomTimeouts`
+
+**Steps:**
+
+1. Pass the catalog (or a deal callback) into `triggerStrikeForfeit`.
+2. When no valid failing ids remain, deal the next round instead of bumping `round` alone.
+3. Add a test: remove the jury hot seat mid-round, let the timer expire, expect one new round and one version bump.
+
+**Acceptance:** The new test passes; `roomService.test.ts` cap test still passes; `pnpm test` green.
+
+**Depends on:** none
+
+**Size:** S
+
+**Needs user?** no
+
+*Added 2026-11-27 from the phase 1 agent reports.*
+
+### P1.23 — Removing a key player mid-round keeps the round playable
+
+**Why:** Removing the current speaker, bomb holder, impostor or hot seat mid-round stalls or breaks the round.
+
+**Files/areas:** `src/lib/roomEngine.ts` `REMOVE_PLAYER`, mode states
+
+**Steps:**
+
+1. For each mode, decide the fair outcome when the key seat is removed (advance the speaker, pass the bomb, end the round with no strike, move the hot seat).
+2. Record the choice in DECISIONS.md (G entry).
+3. Add one test per mode.
+
+**Acceptance:** A test per mode removes the key seat and the room keeps playing.
+
+**Depends on:** P1.22
+
+**Size:** M
+
+**Needs user?** no
+
+*Added 2026-11-27 from the phase 1 agent reports.*
+
+### P1.24 — Late jury votes cannot land on the next round
+
+**Why:** A juror vote sent after a VALID verdict applies to the freshly dealt next round.
+
+**Files/areas:** `src/lib/roomEngine.ts` `JURY_VERDICT`, `src/components/LinkedPartyViews.tsx` jury buttons
+
+**Steps:**
+
+1. Send the `round` (or `expectedVersion`) the vote was cast in.
+2. Reject votes for a different round with `PHASE_MISMATCH`.
+
+**Acceptance:** A test: VALID verdict, then a late vote with the old round is rejected and the new round is untouched.
+
+**Depends on:** none
+
+**Size:** S
+
+**Needs user?** no
+
+*Added 2026-11-27 from the phase 1 agent reports.*
+
+### P1.25 — Hide buttons a seat cannot use
+
+**Why:** After P1.09/P1.10 some buttons now only return errors: CONFIRM (non-host), REROLL_FORFEIT (non-failing seats), CALL_CAP (previous holder).
+
+**Files/areas:** `src/components/LinkedPartyViews.tsx` (~467, ~862, ~949, ~1055, ~1171, ~1226)
+
+**Steps:**
+
+1. Show each button only to seats that `ACTION_RULES` allows.
+2. Show a short "waiting for the host" note instead where useful.
+
+**Acceptance:** Reading the code: every action button is gated by the same rule as the engine; manual check on the preview in P1.21.
+
+**Depends on:** none
+
+**Size:** S
+
+**Needs user?** no
+
+*Added 2026-11-27 from the phase 1 agent reports.*
+
+### P1.26 — Studio slider ranges match the schema
+
+**Why:** Studio sliders (e.g. bluff 12–40) disagree with the schema and the action (10–45), the same class of bug as P1.04.
+
+**Files/areas:** `src/components/OpsStudio.tsx` mechanics form, `src/app/(frontend)/actions.ts`, `src/globals/GameMechanics.ts`
+
+**Steps:**
+
+1. Move each timer range into `src/lib/gameLimits.ts`.
+2. Use it in the form, the action clamp and (after user confirmation) the schema.
+
+**Acceptance:** `gameLimits.test.ts` covers each range; grep finds no literal ranges in the form or action.
+
+**Depends on:** none
+
+**Size:** S
+
+**Needs user?** no
+
+*Added 2026-11-27 from the phase 1 agent reports.*
+
+### P1.27 — Stop inventing stem statistics
+
+**Why:** Stems schema defaults (`chokeRate` 48, `attemptsCount` 8400) are made up and nothing records real choke rates.
+
+**Files/areas:** `src/collections/Stems.ts`, `src/components/OpsStudio.tsx` Hesitation Board
+
+**Steps:**
+
+1. Ask the user: remove the fields, default them to 0, or start recording real attempts.
+2. Apply the chosen option (schema change needs confirmation).
+
+**Acceptance:** No invented numbers appear in the studio or the admin.
+
+**Depends on:** user decision
+
+**Size:** S
+
+**Needs user?** yes (schema change)
+
+*Added 2026-11-27 from the phase 1 agent reports.*
+
 ## Phase 2 — Move to Vercel + Neon, then build the real web product
 
 **Goal:**

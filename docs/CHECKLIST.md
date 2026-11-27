@@ -15,16 +15,15 @@
 ## Current status
 
 - **Last updated:** 2026-11-27, by: Claude Code (Opus 5.5)
-- **Current phase:** Phase 1, "Fix the launch blockers (on Figma Make)". Phase 0's code work is done. Its three open items (P0.06–P0.08) are the user's, and they do not block phase 1 code tasks.
-- **Last completed task:** P0.05, roadmap and architecture docs (2026-11-27). The last code task was P0.04, commit `86de750`, whose first CI run (45888054445) passed.
+- **Current phase:** Phase 1, "Fix the launch blockers (on Figma Make)". 15 of its tasks are merged on `main` (wave 1, merge `663a03e`); 8 are verified by tests, 7 still need runtime checks on the Figma preview (P1.21).
+- **Last completed task:** phase 1 wave 1 (P1.01–P1.07, P1.09–P1.12, P1.14, P1.15, P1.17, P1.18), merged 2026-11-27. All 7 known-bug tests now pass as normal tests.
 - **Next task(s):**
-  - For agents, take **P1.03** first. Lowest-numbered and unblocked: P1.01 waits on P1.05, and P1.02 waits on P1.07.
-  - After that, these have no unmet dependencies: P1.04, P1.05, P1.06, P1.07, P1.09, P1.11, P1.17.
-  - For the user: P0.07 first.
+  - For agents (wave 2): **P1.08** (no public room list, TV viewer tokens; its dependencies P1.05, P1.07, P1.12 are merged), **P1.16** (bots play fair; align `stepAiBots` with `allAliveAnswered` and the speaker rule), **P1.22**, **P1.24**, **P1.25**, **P1.26**. Then P1.23 (after P1.22).
+  - For the user: P0.07 first, then say how code reaches the Figma Make file (P1.21 needs it).
 - **Waiting on the user:**
   1. **P0.07: export the content out of Figma's database. Urgent: it is the only copy, with no backup.** Done from inside Figma Make by the account owner.
   2. P0.08: decide the hosting move, D-007 (Vercel + Neon + Vercel Blob at the start of phase 2). It is recommended, and pending.
-  3. P0.06: review the agent doc set, and give the OK to push it.
+  3. Review the phase 1 decisions marked Proposed (D-031–D-036, G-021, G-022) and accept or change them; G-003 (strike limit 1–5) and P1.27 (stem statistics) need a choice.
   4. Say how code moves from this repo into the Figma Make file. P1.21 needs it, and no doc records it yet.
   5. P1.19: test what a view-only Figma collaborator can do in `/admin`. This can be done now.
   6. Decisions that are better answered early:
@@ -36,7 +35,8 @@
   - Until P0.07 is done, Figma's beta database holds the only copy of the content, with no backup.
   - Whether Figma's conditional `updateOne` is atomic is unproven (P1.13). If it is not, concurrent writes can still be lost until rooms move to Postgres (P2.10).
   - Nothing runs end to end outside Figma Make before the hosting move. Phase 1 runtime behaviour is checked only on the Figma preview (P1.21), so bugs surface late.
-  - `docs/` is untracked (`git status` shows `?? docs/` on 2026-11-27). A `git clean` or a lost machine would lose it, until P0.06 commits it.
+  - Deploying phase 1 breaks seats in rooms live at that moment (old plaintext secrets never match the new hashes, and rooms without `lastActionAt` expire). Publish between games (D-032, D-034).
+  - Phase 1 route handlers were only typechecked and run through Vitest with Payload mocked; the first real run is the Figma preview (P1.21).
   - Payload 4 is in beta: `4.0.0-beta.11` is pinned and beta.12 exists. `payload` and every `@payloadcms/*` package must move together (D-008).
   - Once seed files with secret answers are committed (P0.07), the repo must stay private.
   - `.gitattributes` sends images, fonts and archives through Git LFS. No LFS files are tracked yet, but the PWA and app icons will be (P2.18, P4.05), so Vercel and GitHub Actions need LFS turned on.
@@ -46,13 +46,25 @@
   - Run `pnpm typecheck` and `pnpm test`. This machine's global Node is 22, so run them through Volta:
     - `volta run --node 24.22.3 npx -y pnpm@10.34.3 typecheck`
     - `volta run --node 24.22.3 npx -y pnpm@10.34.3 test`
-  - Expected on 2026-11-27: `Tests  13 passed | 7 expected fail (20)`. The expected-fail count drops as phase 1 flips each `it.fails` to `it`; at the end of phase 1 it is 0.
+  - Expected on 2026-11-27 after wave 1: `Test Files  5 passed (5)`, `Tests  73 passed (73)`, no expected fails.
+  - Agent worktrees under `.claude/worktrees/` are excluded from Vitest and tsc (`vitest.config.ts`, `tsconfig.json`).
   - CI (`.github/workflows/ci.yml`) runs the same two checks on every push.
   - Do not run `pnpm dev` or `pnpm build` outside Figma Make before the hosting move (AGENT_RULES.md §6.6).
 
 ## Session log
 
 Newest first. Use the template in AGENT_RULES.md §3.
+
+### 2026-11-27 — Claude Code (Opus 5.5, coordinator) + 3 agents — phase 1 wave 1
+- **Changed:** Three agents worked in parallel git worktrees, one task per commit, test-first:
+  - engine-rules (P1.03, P1.11, P1.06, P1.09, P1.10): random Fib & Flame option ids; shuffled deck per room; strikes once per outcome; eliminated seats rejected from gameplay; an `ACTION_RULES` table (who, status, alive) that fails closed.
+  - room-service (P1.07, P1.02, P1.15, P1.12, P1.14): `roomStore.ts` + `roomService.ts` with compare-and-set writes and retries; thin routes via `roomContext.ts`; throttled heartbeat and 20 s failover; timeout catch-up and idle expiry (410); 256-bit bearer seat tokens stored hashed; `clientActionId` replay and `expectedVersion`.
+  - data-studio (P1.05, P1.01, P1.04, P1.17, P1.18): `/studio` behind admin login; `serverCatalog.ts` (server-only) vs `getPublicCatalog()`; party-packs and audit-logs admin-only; `gameLimits.ts` strike limit 1–5 everywhere; fake KPIs and copy removed; unused settings read-only; catalog uncapped.
+  - Coordinator: merged all three into `main`, resolved conflicts (routes now use `getServerCatalog` and clamp the strike default; kept both deck and action-tracking fields in the engine; fixed stale `auditLogs` fixtures), excluded `.claude/` from Vitest and tsc, added D-031–D-036, G-021, G-022 and tasks P1.22–P1.27.
+- **Commits:** branches `worktree-agent-a7fb7adce7cc809dd` (engine), `worktree-agent-a8add3e1d029059fd` (room-service), `worktree-agent-a0b3cd3ca6b7e3117` (data-studio); merges `c69413b`, `0579eb5`, `663a03e`; worktree exclude `c022d98`.
+- **Verified:** `pnpm typecheck` exit 0; `pnpm test` → `Test Files 5 passed (5)`, `Tests 73 passed (73)`; greps: no `getCachedGameCatalog`, no `secret=` in URLs, no `payload.update(` in room routes, no silent `return {}` in the engine, no `secretWord`/`truthAnswer` in the public catalog or page.
+- **Not verified (needs the Figma preview, P1.21):** `/studio` redirect for anonymous users; page source of `/` free of secrets; anonymous `/api/party-packs` and `/api/audit-logs` denied; rooms still deal pack content; heartbeat keeps the host for 2 minutes idle; tokens never in request URLs; expiry sweep query works on Figma's adapter; `/` static and `/studio` dynamic in `verify-deploy`; bot rooms vs 409 on host actions; a full play-through with the new error shape.
+- **Resume at:** wave 2 (see Current status → Next tasks). Nothing half-done; no uncommitted work.
 
 ### 2026-11-26/27 — Claude Code (Opus 5.5) — P0.01–P0.05, P0.06 started
 - **Changed:**
@@ -79,40 +91,46 @@ Newest first. Use the template in AGENT_RULES.md §3.
   - User: P0.07 (urgent), P0.08, then the P0.06 review.
   - Agents: P1.03.
 
-## Phase 0 — Foundation (5/8)
+## Phase 0 — Foundation (6/8)
 
 - [x] P0.01 — Git repo, LF line endings, private remote (`716b119`; private since 2026-11-27)
 - [x] P0.02 — Pin the toolchain (`.mise.toml` and `ci.yml`: Node 24.22.3, pnpm 10.34.3)
 - [x] P0.03 — Engine tests, including known-bug tests (`86de750`)
 - [x] P0.04 — Typecheck in the build and CI (`86de750`; CI run 45888054445)
 - [x] P0.05 — Roadmap and architecture docs (written 2026-11-27; committed with P0.06)
-- [ ] P0.06 — Agent doc set · needs user — IN PROGRESS (Claude Code agents, 2026-11-27)
+- [x] P0.06 — Agent doc set · needs user
 - [ ] P0.07 — Export content out of Figma's database · needs user
 - [ ] P0.08 — Decide the hosting move (D-007) · needs user
 
-## Phase 1 — Fix the launch blockers (on Figma Make) (0/21)
+## Phase 1 — Fix the launch blockers (on Figma Make) (8/27)
 
-- [ ] P1.01 — Blocker 1: secret answers and audit logs stay on the server — IN PROGRESS (Claude Code agent: data-studio, 2026-11-27)
-- [ ] P1.02 — Blocker 2: save the heartbeat so the host stays host — IN PROGRESS (Claude Code agent: room-service, 2026-11-27)
-- [ ] P1.03 — Blocker 3: random Fib & Flame option IDs — IN PROGRESS (Claude Code agent: engine-rules, 2026-11-27)
-- [ ] P1.04 — Blocker 4: one strike-threshold limit in code — IN PROGRESS (Claude Code agent: data-studio, 2026-11-27)
-- [ ] P1.05 — Blocker 5: Ops Studio behind login at `/studio` — IN PROGRESS (Claude Code agent: data-studio, 2026-11-27)
-- [ ] P1.06 — Blocker 6: strikes apply once per outcome — IN PROGRESS (Claude Code agent: engine-rules, 2026-11-27)
-- [ ] P1.07 — Blocker 7: compare-and-set room writes — IN PROGRESS (Claude Code agent: room-service, 2026-11-27)
+- [ ] P1.01 — Blocker 1: secret answers and audit logs stay on the server — BLOCKED: code merged (663a03e); runtime checks need the Figma preview (P1.21)
+- [ ] P1.02 — Blocker 2: save the heartbeat so the host stays host — BLOCKED: code merged (663a03e); runtime checks need the Figma preview (P1.21)
+- [x] P1.03 — Blocker 3: random Fib & Flame option IDs
+- [x] P1.04 — Blocker 4: one strike-threshold limit in code
+- [ ] P1.05 — Blocker 5: Ops Studio behind login at `/studio` — BLOCKED: code merged (663a03e); runtime checks need the Figma preview (P1.21)
+- [x] P1.06 — Blocker 6: strikes apply once per outcome
+- [ ] P1.07 — Blocker 7: compare-and-set room writes — BLOCKED: code merged (663a03e); runtime checks need the Figma preview (P1.21)
 - [ ] P1.08 — Blocker 8: no public room list; TV viewer tokens; lobby-only joins
-- [ ] P1.09 — Blocker 9: eliminated players cannot act — IN PROGRESS (Claude Code agent: engine-rules, 2026-11-27)
-- [ ] P1.10 — Blocker 10: who may act, and when — IN PROGRESS (Claude Code agent: engine-rules, 2026-11-27)
-- [ ] P1.11 — Blocker 11: a shuffled content deck per room — IN PROGRESS (Claude Code agent: engine-rules, 2026-11-27)
-- [ ] P1.12 — Blocker 12: seat tokens in the Authorization header, hashed — IN PROGRESS (Claude Code agent: room-service, 2026-11-27)
+- [x] P1.09 — Blocker 9: eliminated players cannot act
+- [x] P1.10 — Blocker 10: who may act, and when
+- [x] P1.11 — Blocker 11: a shuffled content deck per room
+- [ ] P1.12 — Blocker 12: seat tokens in the Authorization header, hashed — BLOCKED: code merged (663a03e); runtime checks need the Figma preview (P1.21)
 - [ ] P1.13 — Prove Figma's conditional update is atomic · needs user
-- [ ] P1.14 — Retry-safe actions with `clientActionId` — IN PROGRESS (Claude Code agent: room-service, 2026-11-27)
-- [ ] P1.15 — Room lifecycle: catch up all due timeouts, expire idle rooms — IN PROGRESS (Claude Code agent: room-service, 2026-11-27)
+- [x] P1.14 — Retry-safe actions with `clientActionId`
+- [ ] P1.15 — Room lifecycle: catch up all due timeouts, expire idle rooms — BLOCKED: code merged (663a03e); runtime checks need the Figma preview (P1.21)
 - [ ] P1.16 — Bots play fair
-- [ ] P1.17 — Copy and studio numbers tell the truth — IN PROGRESS (Claude Code agent: data-studio, 2026-11-27)
-- [ ] P1.18 — Unused settings are marked; the catalog is not capped at 100 — IN PROGRESS (Claude Code agent: data-studio, 2026-11-27)
+- [x] P1.17 — Copy and studio numbers tell the truth
+- [ ] P1.18 — Unused settings are marked; the catalog is not capped at 100 — BLOCKED: code merged (663a03e); runtime checks need the Figma preview (P1.21)
 - [ ] P1.19 — Check what Figma view-only users can do in `/admin` · needs user
 - [ ] P1.20 — Align the strike-threshold schema limits · needs user
 - [ ] P1.21 — Phase 1 release on Figma Make, with a 3-phone smoke test · needs user
+- [ ] P1.22 — Deal the next round when every failing player is gone
+- [ ] P1.23 — Removing a key player mid-round keeps the round playable
+- [ ] P1.24 — Late jury votes cannot land on the next round
+- [ ] P1.25 — Hide buttons a seat cannot use
+- [ ] P1.26 — Studio slider ranges match the schema
+- [ ] P1.27 — Stop inventing stem statistics · needs user
 
 Known-bug tests still marked `it.fails` in `src/lib/roomEngine.test.ts`: 7 of 7. Their fixes are P1.03, P1.06 (two tests), P1.09 and P1.10 (three tests).
 

@@ -102,14 +102,16 @@ The server stays the single source of truth for every room. Phones send actions 
 
 - Routes: `POST /api/v1/rooms`, `POST /rooms/{code}/seats` (join), `POST /rooms/{code}/viewers` (TV), `GET /rooms/{code}/state` (304 or state, via `If-None-Match: "v42"`), `POST /rooms/{code}/actions`, `DELETE /rooms/{code}/seats/me`, `GET /rooms/{code}/stage`, `GET /meta` (minimum app version per platform, server time). Later: `GET /rooms/{code}/live?ticket=` for WebSockets.
 - Every action carries a `clientActionId`; the server remembers the last 32 per seat and replays the stored result for a duplicate, so retries from flaky networks are safe. Host actions that advance a phase also send `expectedVersion`.
-- Every action declares who may send it and in which phase. Eliminated players are rejected except for heckles. This closes the strike, vote and hot-seat bugs.
+- Every action declares who may send it and in which phase (implemented as `ACTION_RULES` in `roomEngine.ts`, D-031). Eliminated players are rejected from gameplay but may heckle and, if host, still run the room and resolve forfeits. This closes the strike, vote and hot-seat bugs.
 
 | Action | Who | When |
 | --- | --- | --- |
-| CONFIGURE_ROOM, ADD_DEMO_BOT, START_MATCH | host | lobby |
+| CONFIGURE_ROOM, ADD_DEMO_BOT | host | lobby |
+| START_MATCH | host | lobby or victory |
 | TOGGLE_READY | any seat | lobby |
 | REMOVE_PLAYER | host | any |
-| SKIP_AFK_PHASE, RETURN_TO_LOBBY | host | playing |
+| SKIP_AFK_PHASE | host | playing |
+| RETURN_TO_LOBBY | host | playing, forfeit or victory |
 | CONFIRM_ROUND_OUTCOME | host + `expectedVersion` | status `playing`, phase reveal/cleared |
 | REROLL_FORFEIT / RESOLVE_FORFEIT | host or failing seat | forfeit |
 | SUBMIT_CLUE | current speaker | clue_circle |

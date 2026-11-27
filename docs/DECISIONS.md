@@ -64,6 +64,12 @@
 | [D-028](#d-028--store-developer-accounts-individual-or-organization) | Store developer accounts: individual or organization | Proposed | 2026-11-27 |
 | [D-029](#d-029--one-production-domain-for-web-api-app-links-and-email) | One production domain for web, API, app links and email | Proposed | 2026-11-27 |
 | [D-030](#d-030--real-routes-full-screen-layout-tailwind-tokens-pwa-first) | Real routes, full-screen layout, Tailwind tokens, PWA first | Accepted as design | 2026-11-27 |
+| [D-031](#d-031--engine-action-rules-table-fail-closed) | Engine action rules table, fail closed | Proposed | 2026-11-27 |
+| [D-032](#d-032--seat-tokens-256-bit-bearer-header-stored-hashed) | Seat tokens: 256-bit, bearer header, stored hashed | Proposed | 2026-11-27 |
+| [D-033](#d-033--room-api-errors-retries-and-versions) | Room API errors, retries and versions | Proposed | 2026-11-27 |
+| [D-034](#d-034--room-expiry-from-the-last-real-action) | Room expiry from the last real action | Proposed | 2026-11-27 |
+| [D-035](#d-035--shuffled-content-deck-stored-with-the-room) | Shuffled content deck stored with the room | Proposed | 2026-11-27 |
+| [D-036](#d-036--one-strike-threshold-limit-in-code-15) | One strike-threshold limit in code (1–5) | Proposed | 2026-11-27 |
 | [G-001](#g-001--core-loop-strike-safe-forfeit-next-round) | Core loop: strike, safe forfeit, next round | Accepted — current behaviour | 2026-11-27 |
 | [G-002](#g-002--elimination-and-victory-last-player-standing) | Elimination and victory: last player standing | Accepted — current behaviour | 2026-11-27 |
 | [G-003](#g-003--strike-threshold-limits) | Strike threshold limits | Proposed — needs decision | 2026-11-27 |
@@ -84,6 +90,8 @@
 | [G-018](#g-018--bots-demo-or-launch-feature) | Bots: demo or launch feature | Proposed — needs decision | 2026-11-27 |
 | [G-019](#g-019--content-tone-west-african--nigerian-party-humour) | Content tone: West African / Nigerian party humour | Accepted — current behaviour | 2026-11-27 |
 | [G-020](#g-020--audience-and-age-rating) | Audience and age rating | Proposed — needs decision | 2026-11-27 |
+| [G-021](#g-021--host-failover-20-s-without-a-heartbeat) | Host failover: 20 s without a heartbeat | Proposed | 2026-11-27 |
+| [G-022](#g-022--play-rules-tightened-in-phase-1) | Play rules tightened in phase 1 | Proposed | 2026-11-27 |
 
 ---
 
@@ -138,6 +146,8 @@
 - **Links:** `.github/workflows/ci.yml`, `next.config.ts`, [PLAN.md](PLAN.md) phase 0
 
 ## D-005 — Known bugs are kept as `it.fails` tests
+
+> **Update 2026-11-27:** phase 1 fixed all 7 known bugs; the `it.fails` block in `src/lib/roomEngine.test.ts` is empty. Keep the convention for future bugs.
 
 - **Status:** Accepted
 - **Date:** 2026-11-26
@@ -429,6 +439,73 @@
 - **Consequences:** Fixed pages stay static (AGENTS.md). Studio CSS loads only on `/studio`.
 - **Revisit when:** A design system package is adopted.
 - **Links:** [ARCHITECTURE.md](ARCHITECTURE.md) "Web frontend", `src/app/(frontend)/styles.css`
+
+## D-031 — Engine action rules table, fail closed
+
+- **Status:** Proposed
+- **Date:** 2026-11-27
+- **Decided by:** agent recommendation (phase 1 implementation); awaiting user acceptance
+- **Context:** Phase 1 (P1.09, P1.10) moved "who may act, and when" out of scattered `if` checks into one table in `src/lib/roomEngine.ts` (`ACTION_RULES`, `checkActionAllowed`).
+- **Decision:** Every action type has a row: who may send it, which room statuses allow it, and whether the sender must be alive. An action with no row is rejected (`INVALID_REQUEST`). Check order: `ELIMINATED` (only while playing or forfeit), then `NOT_ALLOWED` (role), then `PHASE_MISMATCH` (status), then per-mode checks inside each case (phase, current speaker, bomb holder, hot seat, own-console tile). All gameplay actions need status `playing`: nothing during a forfeit. Engine errors return `{ error, code }`.
+- **Refines ARCHITECTURE.md:** eliminated seats may still run the room as host and resolve forfeits (CONFIRM, SKIP_AFK, RETURN_TO_LOBBY, REMOVE_PLAYER, OPEN_VOTING, REROLL/RESOLVE_FORFEIT) and heckle, so a room whose host is out never gets stuck. `START_MATCH` is allowed in lobby or victory; `RETURN_TO_LOBBY` in playing, forfeit or victory.
+- **Consequences:** New actions must add a table row and a rejection test. Silent `return {}` no-ops are gone.
+- **Revisit when:** The `/api/v1` contract is written (P2.14); the table is its source.
+- **Links:** P1.09, P1.10, merge `663a03e`
+
+## D-032 — Seat tokens: 256-bit, bearer header, stored hashed
+
+- **Status:** Proposed
+- **Date:** 2026-11-27
+- **Decided by:** agent recommendation (phase 1 implementation); awaiting user acceptance
+- **Context:** P1.12. The old 96-bit secret was stored in plain text and sent in the URL query string.
+- **Decision:** Seat tokens are 32 random bytes (base64url, 43 characters), sent only as `Authorization: Bearer`, stored as SHA-256 hashes and compared with `timingSafeEqual`. The stored field keeps its name `playerSecrets` (now holding hashes) to avoid touching engine code. Bots get no token. A join that carries a valid token gets its seat back with the same token.
+- **Consequences:** Seats in rooms live at deploy time stop working (their plaintext secrets never match a hash): deploy between games. Tokens never appear in URLs or logs.
+- **Revisit when:** App accounts exist (phase 4+), or WebSocket tickets arrive (S.02).
+- **Links:** D-011, P1.12, `src/lib/roomService.ts`
+
+## D-033 — Room API errors, retries and versions
+
+- **Status:** Proposed
+- **Date:** 2026-11-27
+- **Decided by:** agent recommendation (phase 1 implementation); awaiting user acceptance
+- **Context:** P1.07, P1.14. Phones on flaky networks retry; concurrent writes used to be lost.
+- **Decision:** Room writes are compare-and-set on `version` with up to 3 retries, then 503 `BUSY` (retryable). Errors are `{ error: { code, message, retryable }, room? }`. `clientActionId` is required on every action; each seat's last 32 accepted ids are kept and a duplicate returns the current room without re-applying. Rejected actions are never recorded, so a retried rejection is checked again. `expectedVersion` is optional; a mismatch returns 409 `VERSION_CONFLICT` with the room. Engine rejections return 422 with the engine's code. A missing or unknown `intent` on `POST /api/rooms` is 400 (it used to default to host).
+- **Consequences:** The phone sends one id per tap and retries up to 3 times with the same id; it sends `expectedVersion` on the 5 phase-advancing host actions. In bot rooms a host action can get 409 when a bot moves first (check in P1.21).
+- **Revisit when:** `/api/v1` is introduced (phase 2).
+- **Links:** D-012, P1.07, P1.14, `src/lib/roomStore.ts`, `src/lib/roomService.ts`
+
+## D-034 — Room expiry from the last real action
+
+- **Status:** Proposed
+- **Date:** 2026-11-27
+- **Decided by:** agent recommendation (phase 1 implementation); awaiting user acceptance
+- **Context:** P1.15. Rooms never expired.
+- **Decision:** `lastActionAt` (host, join or accepted action; never presence or timers) drives expiry; reads, actions, joins and the stage return 410 `ROOM_EXPIRED` after the idle limit. Rooms without `lastActionAt` (created before this deploy) or with status `closed` count as expired. Hosting a room deletes up to 5 rooms idle for over a day (a `shortcut:` until a Vercel Schedule does it after the hosting move). Timeouts loop until nothing is due (max 10 steps).
+- **Consequences:** The phone drops its session and shows "This room has ended"; the TV shows the same.
+- **Revisit when:** Hosting moves (D-007): replace the sweep with an hourly Schedule.
+- **Links:** D-018, P1.15
+
+## D-035 — Shuffled content deck stored with the room
+
+- **Status:** Proposed
+- **Date:** 2026-11-27
+- **Decided by:** agent recommendation (phase 1 implementation); awaiting user acceptance
+- **Context:** P1.11. Content was chosen by `(round-1) % len`, so every room's round 1 was the same.
+- **Decision:** Each room stores `deck = { ids, cursor, seatOffset }` (in `modeState.__deck`). `START_MATCH` clears it and the first draw builds it, so a rematch reshuffles. An exhausted deck reshuffles without repeating the last item back to back. Ids no longer in the active catalog are skipped. Jury modes start the hot seat at a random seat.
+- **Consequences:** The content snapshot at match start (ARCHITECTURE "Engine changes") is still to do (P2.13).
+- **Revisit when:** P2.13 snapshots content into the room.
+- **Links:** D-017, P1.11
+
+## D-036 — One strike-threshold limit in code (1–5)
+
+- **Status:** Proposed
+- **Date:** 2026-11-27
+- **Decided by:** agent recommendation (phase 1 implementation); awaiting user acceptance
+- **Context:** P1.04. Room creation, the studio, `CONFIGURE_ROOM` and Pass & Play each had their own limit (99, 10, 5).
+- **Decision:** `src/lib/gameLimits.ts` holds `STRIKE_THRESHOLD { min 1, max 5, default 3 }` and `clampStrikeThreshold()`; every writer and picker uses it. The studio loses its "∞ CASUAL" option. The schema ranges are unchanged until the user confirms P1.20.
+- **Consequences:** A stored global above 5 creates rooms at 5.
+- **Revisit when:** G-003 is decided.
+- **Links:** G-003, P1.04, P1.20
 
 ---
 
@@ -741,3 +818,35 @@ All G entries marked "current behaviour" describe the code at commit `86de750`. 
 - **Consequences:** Decides content review rules, the privacy policy (phase 3) and the store questionnaires (phase 4).
 - **Revisit when:** Before writing the privacy policy and terms (phase 3).
 - **Links:** G-014, G-019, [ARCHITECTURE.md](ARCHITECTURE.md) "Store review"
+
+## G-021 — Host failover: 20 s without a heartbeat
+
+- **Status:** Proposed
+- **Date:** 2026-11-27
+- **Decided by:** agent recommendation (phase 1 implementation); awaiting user acceptance
+- **Context:** P1.02. Polls never saved `lastSeenAt`, so the host role moved about 18 s into a game.
+- **Decision:** A state read saves `lastSeenAt` when it is 5 s or more old (without bumping `version`; a conflicting presence write is dropped). TV stage reads do not count as presence. After 20 s without a host heartbeat, the host role moves to the human seat seen most recently within the last 10 s.
+- **Supersedes:** G-013's timing.
+- **Revisit when:** Field tests on Nigerian mobile networks (P1.21 and later).
+- **Links:** G-013, P1.02
+
+## G-022 — Play rules tightened in phase 1
+
+- **Status:** Proposed
+- **Date:** 2026-11-27
+- **Decided by:** agent recommendation (phase 1 implementation); awaiting user acceptance
+- **Context:** P1.06, P1.09, P1.10 closed exploits by changing what players may do.
+- **Decision:**
+  - Strikes apply once per outcome; no gameplay actions during a forfeit.
+  - Only the host confirms a round outcome; the host or a failing seat rerolls or resolves the forfeit.
+  - `CAST_VOTE`: no voting for yourself or for an eliminated player.
+  - `SUBMIT_CLUE`: only the current speaker, once.
+  - `OPEN_VOTING`: host only, during the clue circle.
+  - Jury: the hot-seat player cannot vote on their own claim; only they can `CLAIM_SPOKEN`.
+  - `CALL_CAP`: not by the previous holder.
+  - Crossfire: you can only tap a tile on your own console.
+  - `ADD_DEMO_BOT`: lobby only (updates G-018).
+  - Eliminated players can heckle and, if host, still run the room (D-031).
+- **Consequences:** Buttons that a seat can no longer use still show in the UI and now return an error (P1.25).
+- **Revisit when:** Playtests show a rule feels wrong.
+- **Links:** G-001, G-005, G-007, G-009, G-018, D-031

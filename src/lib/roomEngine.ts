@@ -1,4 +1,5 @@
 import crypto from 'node:crypto'
+import { ACTION_RULES } from './actionRules'
 import { clampStrikeThreshold } from './gameLimits'
 import type {
   CatalogPartyPack,
@@ -1061,53 +1062,6 @@ export interface EngineResult {
 const reject = (code: EngineErrorCode, error: string): EngineResult => ({ error, code })
 
 const wrongPhase = () => reject('PHASE_MISMATCH', 'That move is not available right now.')
-
-interface ActionRule {
-  /** Room statuses the action is valid in; omitted means any. */
-  status?: AuthoritativeRoomData['status'][]
-  /** Who may send it; omitted means any seat. */
-  who?: 'host' | 'host_or_failing'
-  /** Eliminated seats are rejected while a match runs. */
-  alive?: true
-}
-
-const GAMEPLAY: ActionRule = { status: ['playing'], alive: true }
-
-/**
- * Every action a seat may send (ARCHITECTURE "API v1"), checked before any action runs;
- * an action without a row is rejected. Host room management, forfeit resolution and
- * heckles stay open to eliminated seats, so a room whose host or last failing seat is out
- * never gets stuck. Checks that need the mode's own state (its phase, the current speaker,
- * the bomb holder, the hot seat, vote and tile targets) run in each action's case.
- */
-const ACTION_RULES: Record<string, ActionRule> = {
-  CONFIGURE_ROOM: { who: 'host', status: ['lobby'] },
-  ADD_DEMO_BOT: { who: 'host', status: ['lobby'] },
-  // victory: the rematch button.
-  START_MATCH: { who: 'host', status: ['lobby', 'victory'] },
-  TOGGLE_READY: { status: ['lobby'] },
-  REMOVE_PLAYER: { who: 'host' },
-  REMOVE_VIEWER: { who: 'host' },
-  TOGGLE_ROOM_LOCK: { who: 'host', status: ['lobby'] },
-  SKIP_AFK_PHASE: { who: 'host', status: ['playing'] },
-  RETURN_TO_LOBBY: { who: 'host', status: ['playing', 'forfeit', 'victory'] },
-  CONFIRM_ROUND_OUTCOME: { who: 'host', status: ['playing'] },
-  REROLL_FORFEIT: { who: 'host_or_failing', status: ['forfeit'] },
-  RESOLVE_FORFEIT: { who: 'host_or_failing', status: ['forfeit'] },
-  GHOST_HECKLE: {},
-  SUBMIT_CLUE: GAMEPLAY,
-  OPEN_VOTING: { who: 'host', status: ['playing'] },
-  CAST_VOTE: GAMEPLAY,
-  GUESS_SECRET: GAMEPLAY,
-  FLING_BOMB: GAMEPLAY,
-  CALL_CAP: GAMEPLAY,
-  SUBMIT_HIVEMIND: GAMEPLAY,
-  SUBMIT_BLUFF: GAMEPLAY,
-  VOTE_BLUFF: GAMEPLAY,
-  TAP_CROSSFIRE_TILE: GAMEPLAY,
-  CLAIM_SPOKEN: GAMEPLAY,
-  JURY_VERDICT: GAMEPLAY,
-}
 
 function checkActionAllowed(room: AuthoritativeRoomData, actor: RoomPlayer, type: string): EngineResult | null {
   // hasOwn: the type comes from the client, so never read inherited keys like "constructor".

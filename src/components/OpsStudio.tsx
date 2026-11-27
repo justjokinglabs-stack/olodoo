@@ -4,7 +4,7 @@ import { useEffect, useState, useTransition, type ChangeEvent } from 'react'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
 import { Icon, Sticker, type IconName } from './ArcadePrimitives'
-import { STRIKE_THRESHOLD, STRIKE_THRESHOLD_OPTIONS } from '@/lib/gameLimits'
+import { MECHANIC_LIMITS, STRIKE_THRESHOLD, STRIKE_THRESHOLD_OPTIONS } from '@/lib/gameLimits'
 import { evaluateStemDensity } from '@/lib/stemDictionary'
 import {
   addStemOpsAction,
@@ -1474,16 +1474,16 @@ function MechanicsPanel({
             </div>
             <input
               type="range"
-              min={3}
-              max={15}
+              min={MECHANIC_LIMITS.quickFireSeconds.min}
+              max={MECHANIC_LIMITS.quickFireSeconds.max}
               value={draft.quickFireSeconds}
               onChange={(e) =>
                 setDraft({ ...draft, quickFireSeconds: Number(e.target.value) })
               }
             />
             <small>
-              <span>3 SEC</span>
-              <span>15 SEC</span>
+              <span>{MECHANIC_LIMITS.quickFireSeconds.min} SEC</span>
+              <span>{MECHANIC_LIMITS.quickFireSeconds.max} SEC</span>
             </small>
           </div>
           <div className="slider-row">
@@ -1493,16 +1493,16 @@ function MechanicsPanel({
             </div>
             <input
               type="range"
-              min={4}
-              max={15}
+              min={MECHANIC_LIMITS.hivemindSeconds.min}
+              max={MECHANIC_LIMITS.hivemindSeconds.max}
               value={draft.hivemindSeconds}
               onChange={(e) =>
                 setDraft({ ...draft, hivemindSeconds: Number(e.target.value) })
               }
             />
             <small>
-              <span>4 SEC</span>
-              <span>15 SEC</span>
+              <span>{MECHANIC_LIMITS.hivemindSeconds.min} SEC</span>
+              <span>{MECHANIC_LIMITS.hivemindSeconds.max} SEC</span>
             </small>
           </div>
           <div className="slider-row">
@@ -1512,16 +1512,16 @@ function MechanicsPanel({
             </div>
             <input
               type="range"
-              min={12}
-              max={40}
+              min={MECHANIC_LIMITS.bluffInputSeconds.min}
+              max={MECHANIC_LIMITS.bluffInputSeconds.max}
               value={draft.bluffInputSeconds}
               onChange={(e) =>
                 setDraft({ ...draft, bluffInputSeconds: Number(e.target.value) })
               }
             />
             <small>
-              <span>12 SEC</span>
-              <span>40 SEC</span>
+              <span>{MECHANIC_LIMITS.bluffInputSeconds.min} SEC</span>
+              <span>{MECHANIC_LIMITS.bluffInputSeconds.max} SEC</span>
             </small>
           </div>
         </article>

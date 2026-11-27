@@ -8,6 +8,7 @@ import {
   RoomCodeMatrixSvg,
   Sticker,
 } from './ArcadePrimitives'
+import { canSeatAct } from '@/lib/actionRules'
 import { playArcadeSfx } from '@/lib/arcadeAudio'
 import { STRIKE_THRESHOLD_OPTIONS } from '@/lib/gameLimits'
 import type {
@@ -20,6 +21,17 @@ import type {
   ProjectedJuryModeState,
   ProjectedRoomState,
 } from '@/types/olodo'
+
+/** Same rule the engine applies (ACTION_RULES): hide buttons this seat would only get an error from. */
+function seatCan(room: ProjectedRoomState, type: string) {
+  const seat = room.players.find((p) => p.id === room.myPlayerId)
+  return canSeatAct(room, { id: room.myPlayerId, isHost: room.hostPlayerId === room.myPlayerId, eliminated: seat?.eliminated }, type)
+}
+
+/** Shown where a host-only button would be. */
+function WaitingForHost() {
+  return <div className="jury-watch-pill">WAITING FOR THE HOST...</div>
+}
 
 function usePhaseCountdown(phaseEndsAt: number | undefined, serverNow: number) {
   const [secondsLeft, setSecondsLeft] = useState(0)
@@ -497,11 +509,13 @@ export function LinkedRoomScreen({
           <div className="forfeit-box">
             <span>100% VOLUNTARY SAFE FORFEIT</span>
             <p>{room.forfeit.forfeitPrompt}</p>
-            <button type="button" onClick={() => onAction('REROLL_FORFEIT')}>
-              <Icon name="refresh" size={12} /> RE-ROLL SAFE FORFEIT
-            </button>
+            {seatCan(room, 'REROLL_FORFEIT') && (
+              <button type="button" onClick={() => onAction('REROLL_FORFEIT')}>
+                <Icon name="refresh" size={12} /> RE-ROLL SAFE FORFEIT
+              </button>
+            )}
           </div>
-          {(isChoker || isHost) ? (
+          {seatCan(room, 'RESOLVE_FORFEIT') ? (
             <>
               <ArcadeButton tone="teal" onClick={() => onAction('RESOLVE_FORFEIT')}>
                 FORFEIT DONE · NEXT ROUND <Icon name="arrow" size={16} />
@@ -809,7 +823,7 @@ function FakeOlodoView({
           ) : (
             <div className="locked-status">✓ CLUE LOCKED — LISTENING TO CIRCLE</div>
           )}
-          {room.hostPlayerId === room.myPlayerId && (
+          {seatCan(room, 'OPEN_VOTING') && (
             <button
               type="button"
               className="skip-link"
@@ -892,9 +906,13 @@ function FakeOlodoView({
           <p className="phase-sub">
             Secret Phrase: <strong>{state.secretWord}</strong>
           </p>
-          <ArcadeButton tone="coral" onClick={() => onAction('CONFIRM_ROUND_OUTCOME')}>
-            APPLY STRIKES &amp; CONTINUE <Icon name="arrow" size={16} />
-          </ArcadeButton>
+          {seatCan(room, 'CONFIRM_ROUND_OUTCOME') ? (
+            <ArcadeButton tone="coral" onClick={() => onAction('CONFIRM_ROUND_OUTCOME')}>
+              APPLY STRIKES &amp; CONTINUE <Icon name="arrow" size={16} />
+            </ArcadeButton>
+          ) : (
+            <WaitingForHost />
+          )}
         </div>
       )}
     </div>
@@ -978,7 +996,7 @@ function BombLinkView({
               ? `LAST PASS: “${state.lastSpokenWord}”`
               : 'BRACE YOURSELF — IT CAN FLY TO YOUR SCREEN ANY SECOND!'}
           </div>
-          {state.previousHolderId && (
+          {state.previousHolderId && state.previousHolderId !== room.myPlayerId && seatCan(room, 'CALL_CAP') && (
             <ArcadeButton tone="coral" onClick={() => onAction('CALL_CAP')}>
               <Icon name="gavel" size={16} /> CALL CAP / INVALID PASS! ({state.capVoterIds.length})
             </ArcadeButton>
@@ -1083,15 +1101,19 @@ function HivemindView({
               </div>
             ))}
           </div>
-          <ArcadeButton
-            tone={state.loneOlodoIds.length > 0 ? 'coral' : 'teal'}
-            onClick={() => onAction('CONFIRM_ROUND_OUTCOME')}
-          >
-            {state.loneOlodoIds.length > 0
-              ? 'DEAL STRIKE TO LONE OLODO'
-              : '100% HIVEMIND! NEXT ROUND'}{' '}
-            <Icon name="arrow" size={16} />
-          </ArcadeButton>
+          {seatCan(room, 'CONFIRM_ROUND_OUTCOME') ? (
+            <ArcadeButton
+              tone={state.loneOlodoIds.length > 0 ? 'coral' : 'teal'}
+              onClick={() => onAction('CONFIRM_ROUND_OUTCOME')}
+            >
+              {state.loneOlodoIds.length > 0
+                ? 'DEAL STRIKE TO LONE OLODO'
+                : '100% HIVEMIND! NEXT ROUND'}{' '}
+              <Icon name="arrow" size={16} />
+            </ArcadeButton>
+          ) : (
+            <WaitingForHost />
+          )}
         </div>
       )}
     </div>
@@ -1201,10 +1223,14 @@ function FibFlameView({
               )
             })}
           </div>
-          <ArcadeButton tone="coral" onClick={() => onAction('CONFIRM_ROUND_OUTCOME')}>
-            {state.failingIds.length > 0 ? 'ASSIGN STRIKE TO 0-VOTE OLODO' : 'NEXT ROUND'}{' '}
-            <Icon name="arrow" size={16} />
-          </ArcadeButton>
+          {seatCan(room, 'CONFIRM_ROUND_OUTCOME') ? (
+            <ArcadeButton tone="coral" onClick={() => onAction('CONFIRM_ROUND_OUTCOME')}>
+              {state.failingIds.length > 0 ? 'ASSIGN STRIKE TO 0-VOTE OLODO' : 'NEXT ROUND'}{' '}
+              <Icon name="arrow" size={16} />
+            </ArcadeButton>
+          ) : (
+            <WaitingForHost />
+          )}
         </div>
       )}
     </div>
@@ -1256,9 +1282,13 @@ function CrossfireView({
         <div className="phase-box reveal-highlight">
           <Sticker tone="teal">CONSOLES SYNCHRONIZED</Sticker>
           <h4 className="reveal-title">TEAM CLEARED ALL DIRECTIVES! +100 PTS EACH!</h4>
-          <ArcadeButton tone="teal" onClick={() => onAction('CONFIRM_ROUND_OUTCOME')}>
-            NEXT CROSSFIRE WAVE <Icon name="arrow" size={16} />
-          </ArcadeButton>
+          {seatCan(room, 'CONFIRM_ROUND_OUTCOME') ? (
+            <ArcadeButton tone="teal" onClick={() => onAction('CONFIRM_ROUND_OUTCOME')}>
+              NEXT CROSSFIRE WAVE <Icon name="arrow" size={16} />
+            </ArcadeButton>
+          ) : (
+            <WaitingForHost />
+          )}
         </div>
       )}
     </div>

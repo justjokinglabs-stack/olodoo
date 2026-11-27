@@ -1,4 +1,5 @@
 import crypto from 'node:crypto'
+import { clampStrikeThreshold } from './gameLimits'
 import type {
   CatalogPartyPack,
   CatalogPrompt,
@@ -1038,7 +1039,7 @@ export function applyRoomAction(
         room.activeMode = nextMode
       }
       if (typeof payload.strikeThreshold === 'number') {
-        room.strikeThreshold = Math.min(5, Math.max(1, Math.round(payload.strikeThreshold)))
+        room.strikeThreshold = clampStrikeThreshold(payload.strikeThreshold)
       }
       room.version += 1
       return {}

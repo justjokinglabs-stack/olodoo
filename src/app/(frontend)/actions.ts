@@ -1,6 +1,7 @@
 'use server'
 
 import { headers } from 'next/headers'
+import { clampStrikeThreshold } from '@/lib/gameLimits'
 import { getPayloadClient } from '@/lib/payload'
 import { evaluateStemDensity } from '@/lib/stemDictionary'
 import type {
@@ -334,7 +335,7 @@ export async function saveMechanicsOpsAction(
     multiAnswerSeconds: Math.min(20, Math.max(3, Number(input.multiAnswerSeconds ?? 5))),
     bluffInputSeconds: Math.min(45, Math.max(10, Number(input.bluffInputSeconds ?? 20))),
     hivemindSeconds: Math.min(15, Math.max(4, Number(input.hivemindSeconds ?? 7))),
-    defaultStrikeThreshold: Math.min(99, Math.max(1, Number(input.defaultStrikeThreshold ?? 3))),
+    defaultStrikeThreshold: clampStrikeThreshold(Number(input.defaultStrikeThreshold)),
     maxPartyDevices: Math.min(12, Math.max(2, Number(input.maxPartyDevices ?? 10))),
     juryConsensusMode:
       input.juryConsensusMode === 'two_votes' || input.juryConsensusMode === 'host_override'

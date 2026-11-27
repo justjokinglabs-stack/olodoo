@@ -4,6 +4,7 @@ import { useEffect, useState, useTransition, type ChangeEvent } from 'react'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
 import { Icon, Sticker, type IconName } from './ArcadePrimitives'
+import { STRIKE_THRESHOLD, STRIKE_THRESHOLD_OPTIONS } from '@/lib/gameLimits'
 import { evaluateStemDensity } from '@/lib/stemDictionary'
 import {
   addStemOpsAction,
@@ -1526,16 +1527,16 @@ function MechanicsPanel({
             </div>
           </header>
           <div className="life-options">
-            {[1, 2, 3, 5, 99].map((x) => (
+            {STRIKE_THRESHOLD_OPTIONS.map((x) => (
               <button
                 type="button"
                 className={draft.defaultStrikeThreshold === x ? 'active' : ''}
                 onClick={() => setDraft({ ...draft, defaultStrikeThreshold: x })}
                 key={x}
               >
-                <strong>{x === 99 ? '∞' : x}</strong>
-                <span>{x === 99 ? 'CASUAL' : x === 1 ? 'LIFE' : 'LIVES'}</span>
-                {x === 3 && <small>DEFAULT</small>}
+                <strong>{x}</strong>
+                <span>{x === 1 ? 'LIFE' : 'LIVES'}</span>
+                {x === STRIKE_THRESHOLD.default && <small>DEFAULT</small>}
               </button>
             ))}
           </div>

@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server'
 import { getPayloadClient } from '@/lib/payload'
+import { clampStrikeThreshold } from '@/lib/gameLimits'
 import { getServerCatalog } from '@/lib/serverCatalog'
 import { listRecentActiveRooms } from '@/lib/studioData'
 import {
@@ -79,7 +80,7 @@ export async function POST(request: Request) {
       status: 'lobby',
       activeMode,
       hostPlayerId: hostId,
-      strikeThreshold: catalog.mechanics.defaultStrikeThreshold,
+      strikeThreshold: clampStrikeThreshold(catalog.mechanics.defaultStrikeThreshold),
       round: 1,
       version: 1,
       players: [

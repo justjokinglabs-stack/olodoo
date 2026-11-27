@@ -4,6 +4,11 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { ArcadeButton, Icon, Sticker, type IconName } from './ArcadePrimitives'
 import { LinkedRoomScreen, PartyHubScreen } from './LinkedPartyViews'
 import { playArcadeSfx } from '@/lib/arcadeAudio'
+import {
+  clampStrikeThreshold,
+  STRIKE_THRESHOLD,
+  STRIKE_THRESHOLD_OPTIONS,
+} from '@/lib/gameLimits'
 import type {
   CatalogPrompt,
   LinkedGameMode,
@@ -171,7 +176,7 @@ export function PlayerDeviceFrame({
     strikes: [0, 0, 0, 0],
     eliminated: [false, false, false, false],
     eliminatedOrder: [],
-    threshold: catalog.mechanics.defaultStrikeThreshold || 3,
+    threshold: clampStrikeThreshold(catalog.mechanics.defaultStrikeThreshold),
     difficulty: 'medium',
   })
   const [promptGame, setPromptGame] = useState<PromptGameState>({
@@ -614,7 +619,9 @@ export function PlayerDeviceFrame({
                   Name a word starting with the stem before time runs out. Pass fast, don’t repeat.
                 </p>
                 <div className="mode-rule">
-                  <strong>1–5</strong>
+                  <strong>
+                    {STRIKE_THRESHOLD.min}–{STRIKE_THRESHOLD.max}
+                  </strong>
                   <span>
                     STRIKES &amp;
                     <br />
@@ -671,7 +678,7 @@ export function PlayerDeviceFrame({
 
         {screen === 'wordSetup' && (
           <WordSetupScreen
-            defaultThreshold={catalog.mechanics.defaultStrikeThreshold || 3}
+            defaultThreshold={catalog.mechanics.defaultStrikeThreshold}
             onBack={() => setScreen('modes')}
             onStart={startWordGame}
           />
@@ -761,7 +768,7 @@ function WordSetupScreen({
 }) {
   const [players, setPlayers] = useState(['Tobi', 'Sarah', 'Kwame', 'Maya'])
   const [name, setName] = useState('')
-  const [strikes, setStrikes] = useState(Math.min(5, Math.max(1, defaultThreshold)))
+  const [strikes, setStrikes] = useState(clampStrikeThreshold(defaultThreshold))
   const [difficulty, setDifficulty] = useState<'easy' | 'medium' | 'hard'>('medium')
 
   const add = () => {
@@ -814,7 +821,7 @@ function WordSetupScreen({
           </div>
         </div>
         <div className="strike-select">
-          {[1, 2, 3, 4, 5].map((x) => (
+          {STRIKE_THRESHOLD_OPTIONS.map((x) => (
             <button
               type="button"
               className={strikes === x ? 'selected' : ''}

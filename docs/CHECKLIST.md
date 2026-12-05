@@ -16,14 +16,14 @@
 
 - **Last updated:** 2026-12-05, by: Claude Code (Sonnet 5.5)
 - **Current phase:** Phase 2 (D-007 accepted 2026-12-05). P2.02, P2.04, P2.05, P2.08, P2.10 and P2.12 are done, P2.03 is verified on a Neon `dev` branch, and P2.09 is built and verified except the Resend email, all on branch `phase2-hosting-move`; `main` stays deployable on Figma Make until the content export (P0.07) is done and the user approves the merge (D-040). 12 phase 1 tasks still wait on the Figma preview (P1.21).
-- **Last completed task:** P2.12 (folder boundaries: `src/shared`, `src/server`, `src/client`), 2026-12-05, on branch `phase2-hosting-move`. P2.17 (real routes) is built and verified except a phone scan of a QR code.
+- **Last completed task:** P2.12 (folder boundaries: `src/shared`, `src/server`, `src/client`), 2026-12-05, on branch `phase2-hosting-move`. P2.17 (real routes) and P2.18 (full-screen layout, install) are built and verified except the phone checks.
 - **Next task(s):**
-  - For agents: P2.18 (full-screen phone layout, installable PWA), then P2.19, on branch `phase2-hosting-move`. The user asked for the player screens before P2.13–P2.16 (D-048). P2.09 waits only on the Resend test below; P2.06 waits on P0.07; P2.11 needs the user. Nothing left in phase 1 needs no user input.
+  - For agents: P2.19 (accessibility) on branch `phase2-hosting-move`, then P2.13–P2.16. The user asked for the player screens first (D-048). P2.09 waits only on the Resend test below; P2.06 waits on P0.07; P2.11 needs the user. Nothing left in phase 1 needs no user input.
   - For the user: P0.07 first, then say how code reaches the Figma Make file (P1.21 needs it).
 - **Waiting on the user:**
   1. **P0.07: export the content out of Figma's database. Urgent: it is the only copy, with no backup.** Done from inside Figma Make by the account owner. The repo is now public: keep the export in the git-ignored `seed/` folder plus a backup outside the repo, and do not commit it.
      - P0.09: decide where the secret answers live (a private repo, outside git with an encrypted backup, or secret fields kept apart).
-  2. P2.09's last check: create the Resend account (ACCOUNTS.md "Resend") and put `RESEND_API_KEY` and `EMAIL_FROM` in the git-ignored `.env.local`; an agent then sends a test reset email. Also review D-045, D-046, D-047 and D-049 (role, live-room, folder-boundary and route details beyond the plan).
+  2. P2.09's last check: create the Resend account (ACCOUNTS.md "Resend") and put `RESEND_API_KEY` and `EMAIL_FROM` in the git-ignored `.env.local`; an agent then sends a test reset email. Also review D-045, D-046, D-047, D-049 and D-050 (role, live-room, folder-boundary, route and layout details beyond the plan).
   3. Review the phase 1 decisions marked Proposed (D-031–D-036, G-021, G-022) and accept or change them; G-003 (strike limit 1–5) and P1.27 (stem statistics) need a choice.
   4. Say how code moves from this repo into the Figma Make file. P1.21 needs it, and no doc records it yet.
   5. P1.19: test what a view-only Figma collaborator can do in `/admin`. This can be done now.
@@ -32,7 +32,7 @@
      - P3.01: markets, languages, and whether bots are a launch feature;
      - P4.01: business model.
   7. Later: P1.13 (parallel-write proof on the Figma preview), P1.20 (confirm the schema range change), P1.21 (publish plus a 3-phone test).
-  8. After P2.18: a phone check. Open the dev server by its LAN address on a laptop, host a room, scan its QR code with an iPhone and an Android phone (P2.17), and look for bezel, sideways scroll or the notch (P2.18).
+  8. Now: a phone check (P2.17, P2.18). Open the dev server by its LAN address on a laptop, host a room, scan its QR code with an iPhone and an Android phone (P2.17), and look for bezel, sideways scroll or the notch (P2.18).
 - **Known risks:**
   - Until P0.07 is done, Figma's beta database holds the only copy of the content, with no backup.
   - Whether Figma's conditional `updateOne` is atomic is unproven (P1.13). If it is not, concurrent writes can still be lost on `main` until the D-040 merge; on `phase2-hosting-move`, rooms are in Postgres `live_rooms` with an atomic compare-and-set (P2.10).
@@ -41,7 +41,7 @@
   - Phase 1 route handlers were only typechecked and run through Vitest with Payload mocked; the first real run is the Figma preview (P1.21).
   - Payload 4 is in beta: `4.0.0-beta.11` is pinned and beta.12 exists. `payload` and every `@payloadcms/*` package must move together (D-008).
   - The repo is public since 2026-12-05 (D-044). The content export (P0.07) holds secret answers and must never be committed; `/seed/` is git-ignored until P0.09 decides where it lives.
-  - `.gitattributes` sends images, fonts and archives through Git LFS. No LFS files are tracked yet, but the PWA and app icons will be (P2.18, P4.05), so Vercel and GitHub Actions need LFS turned on.
+  - `.gitattributes` sends images, fonts and archives through Git LFS. No LFS files are tracked yet; the install icons are drawn at build time (P2.18, D-050), but store artwork will be (P4.05), so Vercel and GitHub Actions need LFS turned on then.
   - Audit entries are permanent on every database (a trigger blocks UPDATE, DELETE and TRUNCATE, P2.09), but the app's database role owns the table and could drop the trigger until P3.14.
   - Apple guideline 4.2 ("website wrapper") could lead to rejection in phase 4. Nigerian carriers put many users behind one IP (CGNAT), which makes IP-based rate limits risky (P3.03).
 - **How to verify the repo is healthy:**
@@ -57,6 +57,35 @@
 ## Session log
 
 Newest first. Use the template in AGENT_RULES.md §3.
+
+### 2026-12-05 — Claude Code (Sonnet 5.5) — P2.18
+- **Changed:**
+  - No bezel. On a phone, `.phone-frame` fills the screen (`100dvh`, safe-area padding, `viewport-fit=cover`); wider screens get a centred 480 px column. The lab at `/studio/lab` keeps its bezels in `studio/lab/lab.css`.
+  - CSS split: the Ops Studio section (1,550 lines) moved to `studio/studio.css`, loaded by `studio/layout.tsx`, and the lab rules moved to `lab.css`. The game CSS is now 2,698 lines.
+  - Tokens: `@theme inline` adds the colour, font and radius tokens, and the body uses `text-ghost` and `min-h-dvh`. The screens are not rewritten in utilities yet; the plan says "as you touch it" (D-050).
+  - Install:
+    - `src/app/manifest.ts` (standalone, `start_url` `/play`);
+    - build-time icons: `appIcon.tsx`, `icon.tsx`, `apple-icon.tsx`, and `/install-icon/192|512` for the manifest;
+    - no PNG in git; `public/favicon.svg` deleted.
+  - Audio: the first tap unlocks Web Audio, and sounds before it are skipped (`arcadeAudio.ts`).
+  - No offline service worker (optional in the plan).
+- **Commits:** `d17c26d` docs: claim P2.18; `911cf65` P2.18: full-screen phones, studio CSS split, installable app; the docs commit with this entry. None pushed.
+- **Verified:**
+  - `pnpm typecheck` clean. `pnpm test`: `Test Files  10 passed (10)`, `Tests  128 passed (128)`.
+  - `pnpm build` exit 0. The pages are static as before; `/install-icon/192`, `/install-icon/512` and the favicon icons are ● and `/manifest.webmanifest` is ○.
+  - `.next/server/app/index.html` links one CSS chunk, which contains no `admin-shell` (studio) rules.
+  - Browser pane at 375×812 (mobile emulation):
+    - `/` fills the screen: the frame is 375×812 and `scrollWidth` equals `innerWidth`, so there is no sideways scroll;
+    - the page has the manifest link and `viewport-fit=cover`, and no studio CSS was found in its stylesheets;
+    - `/play` is full screen with no sideways scroll.
+  - At desktop width, `/` is a centred 480 px column, 674 px high, with no scroll.
+  - `/install-icon/192` and `/512` return `image/png` (3,266 and 12,641 bytes), and `/install-icon/64` is 404.
+- **Half-done:** these need a real phone and stay unchecked:
+  - iPhone and Android screenshots (bezel, sideways scroll, notch);
+  - sound on iOS after the first tap;
+  - Chrome's install check (the browser pane fired no `beforeinstallprompt`);
+  - the lab signed in, because the dev database has no admin.
+- **Next:** the user's phone check (Waiting on the user, item 8); then P2.19.
 
 ### 2026-12-05 — Claude Code (Sonnet 5.5) — P2.17
 - **Changed:**
@@ -412,7 +441,7 @@ Known-bug tests still marked `it.fails` in `src/lib/roomEngine.test.ts`: 7 of 7.
 - [ ] P2.15 — Cheap polling: 304 replies and timed bomb urgency
 - [ ] P2.16 — `useRoom` hook, platform layer, saved seats
 - [ ] P2.17 — Real routes and `/join/[code]` links — BLOCKED: built and verified in the browser pane on branch `phase2-hosting-move`; a phone scan of a QR code waits on the user's phone check (with P2.18)
-- [ ] P2.18 — Full-screen phone layout on Tailwind tokens, installable PWA — IN PROGRESS (Claude Code (Sonnet 5.5), 2026-12-05)
+- [ ] P2.18 — Full-screen phone layout on Tailwind tokens, installable PWA — BLOCKED: built and verified in the browser pane on branch `phase2-hosting-move`; the iPhone and Android screenshots, iOS sound and Chrome's install check wait on the user's phone check
 - [ ] P2.19 — Accessibility pass
 - [ ] P2.20 — Pass & Play as a pure reducer
 - [ ] P2.21 — Finish the Classic Deck

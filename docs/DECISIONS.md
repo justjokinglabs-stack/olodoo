@@ -1056,3 +1056,31 @@ All G entries marked "current behaviour" describe the code at commit `86de750`. 
 - **Consequences:** a phone and the lab in the same tab no longer share a seat. Old `?lab=1` links show the home page.
 - **Revisit when:** P2.16 builds `useRoom` and the platform layer, or the mobile build needs the public origin.
 - **Links:** P2.17, D-048, `next.config.ts`, `src/client/routes.ts`
+
+## D-050 — Full-screen layout and install: details beyond the plan
+
+- **Status:** Proposed
+- **Date:** 2026-12-05
+- **Decided by:** agent design in P2.18; not yet reviewed by the user.
+- **Context:** P2.18 removes the phone bezel, splits the CSS and makes the game installable. A few choices were left open.
+- **Decision:**
+  - App icons are drawn at build time with `ImageResponse` (`src/app/(frontend)/appIcon.tsx`): an amber square with "O!". No PNG is committed, so Git LFS is not needed for them.
+    - `icon.tsx` and `apple-icon.tsx` set the favicon and the iPhone icon.
+    - Inside a route group Next gives `icon.tsx` a hashed address, so the manifest points at `/install-icon/192` and `/install-icon/512`, a static route handler.
+    - `public/favicon.svg` (the old generic icon) is deleted.
+  - The manifest's `start_url` is `/play` and it uses `display: standalone`.
+  - Layout:
+    - On a phone, `.phone-frame` fills the screen: `100dvh`, safe-area padding, and `viewport-fit=cover` in the root layout's `viewport`.
+    - Over 480 px it is a centred 480 px column.
+    - The lab's phones keep their bezel through `.stage-phone` in `studio/lab/lab.css`, which `studio/lab/page.tsx` imports.
+    - `studio/studio.css` holds the former "OPS STUDIO" section and loads through `studio/layout.tsx`.
+  - Tokens:
+    - `@theme inline` maps the existing colour variables to Tailwind colours (`bg-amber`, `text-ghost` and so on);
+    - it adds `font-arcade`, `font-body`, `font-code` and `rounded-chunky`;
+    - spacing keeps Tailwind's scale.
+    - The screens are not rewritten in utilities yet: the plan says "as you touch it", so each later screen change converts what it touches.
+  - Audio: the first `touchend`, `click` or `keydown` anywhere unlocks Web Audio with a silent buffer, and every sound before that is skipped.
+  - No offline service worker: the plan makes it optional, and offline play needs the Pass & Play reducer first (P2.20).
+- **Consequences:** the game CSS is 2,698 lines, down from 4,367, and `/` ships no studio CSS. Admin pages may still load game CSS (the root layout imports it).
+- **Revisit when:** P2.19 (accessibility), P2.20 (offline Pass & Play), or real icon artwork exists (P4.05).
+- **Links:** P2.18, D-048, D-049

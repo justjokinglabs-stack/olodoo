@@ -171,9 +171,10 @@
 
 ## D-007 — Leave Figma Make for Vercel + Neon + Vercel Blob at the start of phase 2
 
-- **Status:** Proposed — awaiting the user's decision on host and timing
-- **Date:** 2026-11-27
-- **Decided by:** agent recommendation (architecture review)
+- **Status:** Accepted
+- **Date:** 2026-11-27 (proposed); accepted 2026-12-05
+- **Decided by:** agent recommendation (architecture review); accepted by the user in chat on 2026-12-05 ("Accept D-007 and start P2.02")
+- **Amended by:** D-039. Neon is a direct account in `aws-us-east-1`, not through the Vercel Marketplace.
 - **Context:** Today nobody can run the app outside Figma Make, CI cannot build, and Figma's beta database holds the only copy of the content with no backups. Roles and login built on Figma's sign-in would have to be rebuilt.
 - **Decision:** At the start of phase 2 (not phase 3), move hosting to Vercel on the **Pro** plan, Postgres to Neon (through the Vercel Marketplace), and media to Vercel Blob. Phase 1 fixes ship on Figma first. Content edits freeze in Figma during the cut-over (an estimated 3–5 developer-days).
 - **Consequences:** Hobby is not suitable for a public launch: Vercel's terms allow Hobby only for personal or non-commercial use (see [ACCOUNTS.md](ACCOUNTS.md)). Rough running cost at launch is $40–120 a month before polling traffic. Unlocks local development, CI builds, backups, D-009, D-014, D-023 and D-026. Until approved, follow the Figma rules in AGENTS.md (no `db`, `secret` or storage plugin changes).

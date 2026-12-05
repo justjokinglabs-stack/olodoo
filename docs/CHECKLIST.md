@@ -14,15 +14,15 @@
 
 ## Current status
 
-- **Last updated:** 2026-11-27, by: Claude Code (Sonnet 5.5, coordinator)
-- **Current phase:** Phase 1, "Fix the launch blockers (on Figma Make)". Waves 1 and 2 are merged on `main` (21 tasks); P1.25 and P1.26 are done, 11 others wait on runtime checks in P1.21.
+- **Last updated:** 2026-12-05, by: Claude Code (Sonnet 5.5)
+- **Current phase:** Phase 2 has started (D-007 accepted 2026-12-05). Phase 1 code is merged on `main`; 12 phase 1 tasks still wait on the Figma preview (P1.21). P2.02 is being done on branch `phase2-hosting-move` so `main` stays deployable on Figma until the content export (P0.07) is done.
 - **Last completed task:** P1.23 (removing a key seat mid-round), merged 2026-11-27, after phase 1 wave 2.
 - **Next task(s):**
   - For agents: nothing left in phase 1 that needs no user input. Everything remaining needs the user or the Figma preview (P1.21).
   - For the user: P0.07 first, then say how code reaches the Figma Make file (P1.21 needs it).
 - **Waiting on the user:**
   1. **P0.07: export the content out of Figma's database. Urgent: it is the only copy, with no backup.** Done from inside Figma Make by the account owner.
-  2. P0.08: decide the hosting move, D-007 (Vercel + Neon + Vercel Blob at the start of phase 2). It is recommended, and pending.
+  2. ~~P0.08~~: done. The user accepted D-007 on 2026-12-05.
   3. Review the phase 1 decisions marked Proposed (D-031–D-036, G-021, G-022) and accept or change them; G-003 (strike limit 1–5) and P1.27 (stem statistics) need a choice.
   4. Say how code moves from this repo into the Figma Make file. P1.21 needs it, and no doc records it yet.
   5. P1.19: test what a view-only Figma collaborator can do in `/admin`. This can be done now.
@@ -118,7 +118,7 @@ Newest first. Use the template in AGENT_RULES.md §3.
   - User: P0.07 (urgent), P0.08, then the P0.06 review.
   - Agents: P1.03.
 
-## Phase 0 — Foundation (6/8)
+## Phase 0 — Foundation (7/8)
 
 - [x] P0.01 — Git repo, LF line endings, private remote (`716b119`; private since 2026-11-27)
 - [x] P0.02 — Pin the toolchain (`.mise.toml` and `ci.yml`: Node 24.22.3, pnpm 10.34.3)
@@ -127,7 +127,7 @@ Newest first. Use the template in AGENT_RULES.md §3.
 - [x] P0.05 — Roadmap and architecture docs (written 2026-11-27; committed with P0.06)
 - [x] P0.06 — Agent doc set · needs user
 - [ ] P0.07 — Export content out of Figma's database · needs user
-- [ ] P0.08 — Decide the hosting move (D-007) · needs user
+- [x] P0.08 — Decide the hosting move (D-007) · needs user
 
 ## Phase 1 — Fix the launch blockers (on Figma Make) (10/27)
 
@@ -164,7 +164,7 @@ Known-bug tests still marked `it.fails` in `src/lib/roomEngine.test.ts`: 7 of 7.
 ## Phase 2 — Move to Vercel + Neon, then build the real web product (0/25)
 
 - [ ] P2.01 — Create the hosting accounts · needs user — PARTLY DONE: Neon project created 2026-12-05 (D-039); Vercel and Blob still to create
-- [ ] P2.02 — Payload on Postgres and Vercel Blob
+- [ ] P2.02 — Payload on Postgres and Vercel Blob — IN PROGRESS (Claude Code (Sonnet 5.5), 2026-12-05)
 - [ ] P2.03 — Local development on Docker Postgres, migrations in the build
 - [ ] P2.04 — Remove Figma-only code and rules
 - [ ] P2.05 — Versions and drafts on content

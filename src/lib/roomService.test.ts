@@ -1,7 +1,7 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import type { GameCatalog } from '@/types/olodo'
-import { evaluateRoomTimeouts } from './roomEngine'
-import { memoryRoomRepo, type RoomRepo } from './roomStore'
+import { evaluateRoomTimeouts, type AuthoritativeRoomData } from './roomEngine'
+import { memoryRoomRepo, type MatchSummary, type RoomRepo } from './roomStore'
 import {
   addViewer,
   applyAction,
@@ -12,6 +12,7 @@ import {
   hashToken,
   hostRoom,
   joinRoom,
+  mutateRoom,
   RoomBusyError,
   RoomError,
   tokenMatches,
@@ -428,21 +429,32 @@ describe('heartbeat keeps the host (P1.02)', () => {
     expect(await hostOf(repo, h.session.roomCode)).toBe(p3.session.playerId)
   })
 
-  it('a presence write saves lastSeenAt without bumping version, at most every 5 s', async () => {
+  // P2.10: presence lives in room_presence, so a heartbeat is not a room write at all.
+  it('a heartbeat records presence at most every 5 s, without a room write or a version bump', async () => {
     const base = memoryRoomRepo()
     const h = await host(base)
     const { repo, counts } = countingConflicts(base)
+    let touches = 0
+    const watched: RoomRepo = {
+      ...repo,
+      async touchPresence(...args) {
+        touches += 1
+        return repo.touchPresence(...args)
+      },
+    }
 
-    await poll(repo, h, T0 + 4000)
+    await poll(watched, h, T0 + 4000)
+    expect(touches).toBe(0)
+    await poll(watched, h, T0 + 6000)
+    await poll(watched, h, T0 + 8000)
+    expect(touches).toBe(1)
     expect(counts.writes).toBe(0)
-    await poll(repo, h, T0 + 6000)
-    expect(counts.writes).toBe(1)
     const room = await stored(base, h.session.roomCode)
     expect(room.version).toBe(1)
     expect(room.players[0].lastSeenAt).toBe(T0 + 6000)
   })
 
-  it('a presence write that loses a race is dropped, not retried', async () => {
+  it('a heartbeat still counts when every room write conflicts', async () => {
     const base = memoryRoomRepo()
     const h = await host(base)
     let attempts = 0
@@ -458,8 +470,45 @@ describe('heartbeat keeps the host (P1.02)', () => {
       roomCode: h.session.roomCode,
       token: creds(h),
     })
-    expect(attempts).toBe(1)
+    expect(attempts).toBe(0)
     expect(room.roomCode).toBe(h.session.roomCode)
+    expect((await stored(base, h.session.roomCode)).players[0].lastSeenAt).toBe(T0 + 6000)
+  })
+})
+
+describe('match summaries (P2.10)', () => {
+  const end = (room: AuthoritativeRoomData) => {
+    room.status = 'victory'
+    room.version += 1
+    room.lastActionAt = T0 + 1000
+    return { write: 'game' as const, result: null }
+  }
+
+  it('the save that ends a match writes one summary; later saves in victory do not', async () => {
+    const summaries: MatchSummary[] = []
+    const repo = memoryRoomRepo(summaries)
+    const h = await host(repo)
+    await join(repo, h.session.roomCode, 'Ada')
+
+    await mutateRoom(repo, h.session.roomCode, T0 + 1000, end)
+    await mutateRoom(repo, h.session.roomCode, T0 + 2000, (room) => {
+      room.version += 1
+      return { write: 'game', result: null }
+    })
+    expect(summaries).toHaveLength(1)
+    expect(summaries[0]).toMatchObject({ mode: 'fake_olodo', playerCount: 2, endedAt: new Date(T0 + 1000).toISOString() })
+  })
+
+  it('a failed summary does not fail the save', async () => {
+    const base = memoryRoomRepo()
+    const h = await host(base)
+    const failing: RoomRepo = { ...base, saveMatchSummary: async () => Promise.reject(new Error('down')) }
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => {})
+
+    await mutateRoom(failing, h.session.roomCode, T0 + 1000, end)
+    expect((await stored(base, h.session.roomCode)).status).toBe('victory')
+    expect(errors).toHaveBeenCalledWith('Match summary failed', expect.any(Error))
+    errors.mockRestore()
   })
 })
 

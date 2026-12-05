@@ -1,4 +1,5 @@
 import 'server-only'
+import type { PostgresAdapter } from '@payloadcms/db-postgres'
 import { getPayloadClient } from './payload'
 import type { Admin } from '@/payload-types'
 import type { ActiveRoomSummary, CatalogAuditEntry, LinkedGameMode } from '@/types/olodo'
@@ -29,25 +30,28 @@ export async function getRecentAuditLogs(user: Admin): Promise<CatalogAuditEntry
   }))
 }
 
+/** Unexpired rooms from live_rooms (P2.10). Only summary fields leave the database, never seat secrets. */
 export async function listRecentActiveRooms(): Promise<ActiveRoomSummary[]> {
   const payload = await getPayloadClient()
-  const res = await payload.find({
-    collection: 'party-rooms',
-    overrideAccess: true,
-    limit: 12,
-    sort: '-updatedAt',
-    depth: 0,
-  })
+  const { rows } = await (payload.db as unknown as PostgresAdapter).pool.query<{
+    code: string
+    status: string
+    mode: LinkedGameMode | null
+    players: number | null
+    round: number | null
+    updated_at: Date
+  }>(
+    `SELECT code, status, state->>'activeMode' AS mode, jsonb_array_length(state->'players') AS players,
+       (state->>'round')::int AS round, updated_at
+     FROM live_rooms WHERE expires_at > now() ORDER BY updated_at DESC LIMIT 12`,
+  )
 
-  return (res.docs ?? []).map((doc) => {
-    const players = Array.isArray(doc.players) ? doc.players : []
-    return {
-      roomCode: String(doc.roomCode ?? ''),
-      activeMode: (doc.activeMode as LinkedGameMode) ?? 'fake_olodo',
-      status: String(doc.status ?? 'lobby'),
-      playerCount: players.length,
-      round: Number(doc.round ?? 1),
-      updatedAt: String(doc.updatedAt ?? ''),
-    }
-  })
+  return rows.map((row) => ({
+    roomCode: row.code,
+    activeMode: row.mode ?? 'fake_olodo',
+    status: row.status,
+    playerCount: row.players ?? 0,
+    round: row.round ?? 1,
+    updatedAt: row.updated_at.toISOString(),
+  }))
 }

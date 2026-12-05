@@ -12,6 +12,7 @@ import { Media } from './collections/Media'
 import { Folders } from './collections/Folders'
 import { PartyPacks } from './collections/PartyPacks'
 import { PartyRooms } from './collections/PartyRooms'
+import { MatchSummaries } from './collections/MatchSummaries'
 import { Prompts } from './collections/Prompts'
 import { Stems } from './collections/Stems'
 import { Tags } from './collections/Tags'
@@ -49,6 +50,7 @@ export default buildConfig({
     Stems,
     PartyPacks,
     PartyRooms,
+    MatchSummaries,
     AuditLogs,
   ],
   globals: [GameMechanics],

@@ -164,6 +164,7 @@ export interface Config {
     stems: Stem;
     'party-packs': PartyPack;
     'party-rooms': PartyRoom;
+    'match-summaries': MatchSummary;
     'audit-logs': AuditLog;
     'payload-kv': PayloadKv;
     'payload-locked-documents': PayloadLockedDocument;
@@ -181,6 +182,7 @@ export interface Config {
     stems: StemsSelect<false> | StemsSelect<true>;
     'party-packs': PartyPacksSelect<false> | PartyPacksSelect<true>;
     'party-rooms': PartyRoomsSelect<false> | PartyRoomsSelect<true>;
+    'match-summaries': MatchSummariesSelect<false> | MatchSummariesSelect<true>;
     'audit-logs': AuditLogsSelect<false> | AuditLogsSelect<true>;
     'payload-kv': PayloadKvSelect<false> | PayloadKvSelect<true>;
     'payload-locked-documents': PayloadLockedDocumentsSelect<false> | PayloadLockedDocumentsSelect<true>;
@@ -520,6 +522,30 @@ export interface PartyRoom {
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "match-summaries".
+ */
+export interface MatchSummary {
+  id: string;
+  mode: string;
+  playerCount: number;
+  rounds: number;
+  winnerName?: string | null;
+  startedAt?: string | null;
+  endedAt: string;
+  engineVersion: number;
+  createdBy?: {
+    relationTo: 'admins';
+    value: string | Admin;
+  } | null;
+  updatedBy?: {
+    relationTo: 'admins';
+    value: string | Admin;
+  } | null;
+  updatedAt: string;
+  createdAt: string;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "audit-logs".
  */
 export interface AuditLog {
@@ -605,6 +631,10 @@ export interface PayloadLockedDocument {
     | ({
         relationTo: 'party-rooms';
         value: string | PartyRoom;
+      } | null)
+    | ({
+        relationTo: 'match-summaries';
+        value: string | MatchSummary;
       } | null)
     | ({
         relationTo: 'audit-logs';
@@ -876,6 +906,23 @@ export interface PartyRoomsSelect<T extends boolean = true> {
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "match-summaries_select".
+ */
+export interface MatchSummariesSelect<T extends boolean = true> {
+  mode?: T;
+  playerCount?: T;
+  rounds?: T;
+  winnerName?: T;
+  startedAt?: T;
+  endedAt?: T;
+  engineVersion?: T;
+  createdBy?: T;
+  updatedBy?: T;
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "audit-logs_select".
  */
 export interface AuditLogsSelect<T extends boolean = true> {
@@ -1057,7 +1104,16 @@ export interface CollectionQueryWidget {
   data?: {
     title?: string | null;
     relatedCollection:
-      'admins' | 'media' | 'folders' | 'tags' | 'prompts' | 'stems' | 'party-packs' | 'party-rooms' | 'audit-logs';
+      | 'admins'
+      | 'media'
+      | 'folders'
+      | 'tags'
+      | 'prompts'
+      | 'stems'
+      | 'party-packs'
+      | 'party-rooms'
+      | 'match-summaries'
+      | 'audit-logs';
     where?:
       | {
           [k: string]: unknown;
@@ -1080,7 +1136,18 @@ export interface CollectionQueryWidget {
 export interface ActivityWidget {
   data?: {
     excludedCollections?:
-      | ('admins' | 'media' | 'folders' | 'tags' | 'prompts' | 'stems' | 'party-packs' | 'party-rooms' | 'audit-logs')[]
+      | (
+          | 'admins'
+          | 'media'
+          | 'folders'
+          | 'tags'
+          | 'prompts'
+          | 'stems'
+          | 'party-packs'
+          | 'party-rooms'
+          | 'match-summaries'
+          | 'audit-logs'
+        )[]
       | null;
   };
   width: 'small' | 'medium' | 'large' | 'x-large' | 'full';

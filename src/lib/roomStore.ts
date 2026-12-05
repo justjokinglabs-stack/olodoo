@@ -1,12 +1,27 @@
-import type { Payload } from 'payload'
-import { hydrateRoomDoc, serializeRoomForDb, type AuthoritativeRoomData } from './roomEngine'
+import type { Pool } from 'pg'
+import { ENGINE_VERSION, type AuthoritativeRoomData } from './roomEngine'
 
 export interface StoredRoom {
+  /** The room code: live_rooms is keyed by it. */
   id: string
+  /** `players[].lastSeenAt` already includes presence from room_presence. */
   room: AuthoritativeRoomData
+  /** Epoch ms after which the room is gone (D-018). */
+  expiresAt: number
 }
 
-/** Where live rooms are kept. P2.10 swaps the Payload repo for a Postgres `live_rooms` one. */
+/** Written once when a match ends (P2.10). No tokens or secrets. */
+export interface MatchSummary {
+  mode: AuthoritativeRoomData['activeMode']
+  playerCount: number
+  rounds: number
+  winnerName: string | null
+  startedAt: string | null
+  endedAt: string
+  engineVersion: number
+}
+
+/** Where live rooms are kept: Postgres in the app, memory in tests. */
 export interface RoomRepo {
   findByCode(code: string): Promise<StoredRoom | null>
   /** Returns false when the room code is already taken. */
@@ -18,115 +33,166 @@ export interface RoomRepo {
     room: AuthoritativeRoomData,
     now: number,
   ): Promise<boolean>
-  /** Deletes up to `limit` rooms with no write since `before` (ms). Returns how many. */
-  deleteStale(before: number, limit: number): Promise<number>
+  /** Records that a seat was seen; never touches the room row or its version. */
+  touchPresence(id: string, seatId: string, now: number): Promise<void>
+  /** Deletes up to `limit` rooms that expired before `before` (ms). Returns how many. */
+  deleteExpired(before: number, limit: number): Promise<number>
+  saveMatchSummary(summary: MatchSummary): Promise<void>
 }
 
-const COLLECTION = 'party-rooms'
+const MINUTE_MS = 60_000
 
-function isRoomCodeClash(err: unknown): boolean {
-  // Payload's Postgres adapter reports a unique violation as a ValidationError with the field path.
-  const errors = (err as { data?: { errors?: Array<{ path?: string }> } } | null)?.data?.errors
-  return Array.isArray(errors) && errors.some((e) => e.path === 'roomCode')
+/** D-018: a room expires this long after its last action. */
+const IDLE_LIMIT_MS: Record<AuthoritativeRoomData['status'], number> = {
+  lobby: 30 * MINUTE_MS,
+  playing: 20 * MINUTE_MS,
+  forfeit: 20 * MINUTE_MS,
+  victory: 15 * MINUTE_MS,
 }
 
-export function payloadRoomRepo(payload: Payload): RoomRepo {
+/** A status the engine does not know counts as expired at once. */
+export const roomExpiresAt = (room: AuthoritativeRoomData) =>
+  (room.lastActionAt ?? 0) + (IDLE_LIMIT_MS[room.status] ?? 0)
+
+/** Presence and the room's own record of a seat: the later one wins. */
+function withPresence(room: AuthoritativeRoomData, seen: Record<string, number>): AuthoritativeRoomData {
+  for (const player of room.players) {
+    const at = seen[player.id]
+    if (at !== undefined && at > player.lastSeenAt) player.lastSeenAt = at
+  }
+  return room
+}
+
+/** Same rule as the victory screen in LinkedPartyViews: best surviving score, else fewest strikes. */
+export function summarizeMatch(room: AuthoritativeRoomData, now: number): MatchSummary {
+  const survivors = room.players.filter((p) => !p.eliminated).sort((a, b) => b.score - a.score)
+  const winner =
+    survivors[0] ?? [...room.players].sort((a, b) => a.strikes - b.strikes || b.score - a.score)[0]
+  return {
+    mode: room.activeMode,
+    playerCount: room.players.length,
+    rounds: room.round,
+    winnerName: winner?.name ?? null,
+    startedAt: room.matchStartedAt ? new Date(room.matchStartedAt).toISOString() : null,
+    endedAt: new Date(now).toISOString(),
+    engineVersion: ENGINE_VERSION,
+  }
+}
+
+/**
+ * Rooms in the `live_rooms` and `room_presence` tables (D-009, P2.10). Every write is one SQL statement,
+ * so the version compare-and-set is atomic. Match summaries go wherever `saveMatchSummary` sends them.
+ */
+export function postgresRoomRepo(pool: Pool, saveMatchSummary: RoomRepo['saveMatchSummary']): RoomRepo {
   return {
     async findByCode(code) {
-      const found = await payload.find({
-        collection: COLLECTION,
-        overrideAccess: true,
-        where: { roomCode: { equals: code } },
-        limit: 1,
-        depth: 0,
-      })
-      const doc = found.docs[0]
-      return doc ? { id: String(doc.id), room: hydrateRoomDoc(doc as unknown as Record<string, unknown>) } : null
+      const { rows } = await pool.query<{
+        version: number
+        state: AuthoritativeRoomData
+        expires_at: Date
+        seen: Record<string, number> | null
+      }>(
+        `SELECT r.version, r.state, r.expires_at,
+           (SELECT json_object_agg(p.seat_id, round(extract(epoch FROM p.last_seen_at) * 1000))
+              FROM room_presence p WHERE p.code = r.code) AS seen
+         FROM live_rooms r WHERE r.code = $1`,
+        [code],
+      )
+      const row = rows[0]
+      if (!row) return null
+      const room = withPresence({ ...row.state, version: row.version }, row.seen ?? {})
+      return { id: code, room, expiresAt: row.expires_at.getTime() }
     },
 
     async create(room, now) {
-      try {
-        await payload.create({
-          collection: COLLECTION,
-          overrideAccess: true,
-          data: serializeRoomForDb(room, now),
-        })
-        return true
-      } catch (err) {
-        if (isRoomCodeClash(err)) return false
-        throw err
-      }
+      const { rowCount } = await pool.query(
+        `INSERT INTO live_rooms (code, version, status, state, expires_at, created_at, updated_at)
+         VALUES ($1, $2, $3, $4, $5, $6, $6)
+         ON CONFLICT (code) DO NOTHING`,
+        [room.roomCode, room.version, room.status, JSON.stringify(room), new Date(roomExpiresAt(room)), new Date(now)],
+      )
+      return rowCount === 1
     },
 
     async updateIfVersion(id, expectedVersion, room, now) {
-      // db.updateOne sends one conditional `documents:update` and returns null when nothing matched.
-      // It skips hooks and validation; party-rooms has neither. On Postgres it is one conditional UPDATE.
-      const updated = await payload.db.updateOne({
-        collection: COLLECTION,
-        where: { and: [{ id: { equals: id } }, { version: { equals: expectedVersion } }] },
-        data: serializeRoomForDb(room, now),
-      })
-      return updated != null
+      const { rowCount } = await pool.query(
+        `UPDATE live_rooms SET version = $3, status = $4, state = $5, expires_at = $6, updated_at = $7
+         WHERE code = $1 AND version = $2`,
+        [id, expectedVersion, room.version, room.status, JSON.stringify(room), new Date(roomExpiresAt(room)), new Date(now)],
+      )
+      return rowCount === 1
     },
 
-    async deleteStale(before, limit) {
-      const stale = await payload.find({
-        collection: COLLECTION,
-        overrideAccess: true,
-        where: { lastActivityAt: { less_than: new Date(before).toISOString() } },
-        limit,
-        depth: 0,
-      })
-      const ids = stale.docs.map((doc) => doc.id)
-      if (ids.length > 0) {
-        await payload.db.deleteMany({ collection: COLLECTION, where: { id: { in: ids } } })
-      }
-      return ids.length
+    async touchPresence(id, seatId, now) {
+      await pool.query(
+        `INSERT INTO room_presence (code, seat_id, last_seen_at) VALUES ($1, $2, $3)
+         ON CONFLICT (code, seat_id)
+         DO UPDATE SET last_seen_at = GREATEST(room_presence.last_seen_at, EXCLUDED.last_seen_at)`,
+        [id, seatId, new Date(now)],
+      )
     },
+
+    async deleteExpired(before, limit) {
+      // room_presence rows go with their room (ON DELETE CASCADE).
+      const { rowCount } = await pool.query(
+        `DELETE FROM live_rooms WHERE code IN (
+           SELECT code FROM live_rooms WHERE expires_at < $1 ORDER BY expires_at LIMIT $2)`,
+        [new Date(before), limit],
+      )
+      return rowCount ?? 0
+    },
+
+    saveMatchSummary,
   }
 }
 
 /** In-memory repo for tests. Each method body runs without awaiting, so its compare is atomic. */
-export function memoryRoomRepo(): RoomRepo {
-  const docs = new Map<string, ReturnType<typeof serializeRoomForDb>>()
-  let nextId = 1
-  // A JSON round trip, like a real database: no shared references, undefined keys dropped.
-  const store = (room: AuthoritativeRoomData, now: number) =>
-    JSON.parse(JSON.stringify(serializeRoomForDb(room, now))) as ReturnType<typeof serializeRoomForDb>
+export function memoryRoomRepo(summaries: MatchSummary[] = []): RoomRepo {
+  // JSON text, like the jsonb column: no shared references, undefined keys dropped.
+  const rooms = new Map<string, { version: number; state: string; expiresAt: number }>()
+  const presence = new Map<string, Record<string, number>>()
+
+  const put = (room: AuthoritativeRoomData) =>
+    rooms.set(room.roomCode, { version: room.version, state: JSON.stringify(room), expiresAt: roomExpiresAt(room) })
 
   return {
     async findByCode(code) {
-      for (const [id, doc] of docs) {
-        if (doc.roomCode === code) {
-          return { id, room: hydrateRoomDoc(JSON.parse(JSON.stringify(doc)) as Record<string, unknown>) }
-        }
-      }
-      return null
+      const row = rooms.get(code)
+      if (!row) return null
+      const room = withPresence({ ...JSON.parse(row.state), version: row.version }, presence.get(code) ?? {})
+      return { id: code, room, expiresAt: row.expiresAt }
     },
 
-    async create(room, now) {
-      for (const doc of docs.values()) if (doc.roomCode === room.roomCode) return false
-      docs.set(String(nextId++), store(room, now))
+    async create(room) {
+      if (rooms.has(room.roomCode)) return false
+      put(room)
       return true
     },
 
-    async updateIfVersion(id, expectedVersion, room, now) {
-      const doc = docs.get(id)
-      if (!doc || doc.version !== expectedVersion) return false
-      docs.set(id, store(room, now))
+    async updateIfVersion(id, expectedVersion, room) {
+      if (rooms.get(id)?.version !== expectedVersion) return false
+      put({ ...room, roomCode: id })
       return true
     },
 
-    async deleteStale(before, limit) {
-      let deleted = 0
-      for (const [id, doc] of docs) {
-        if (deleted >= limit) break
-        if (Date.parse(doc.lastActivityAt) < before) {
-          docs.delete(id)
-          deleted += 1
-        }
+    async touchPresence(id, seatId, now) {
+      if (!rooms.has(id)) throw new Error(`No room ${id}`)
+      const seen = presence.get(id) ?? {}
+      seen[seatId] = Math.max(seen[seatId] ?? 0, now)
+      presence.set(id, seen)
+    },
+
+    async deleteExpired(before, limit) {
+      const expired = [...rooms].filter(([, row]) => row.expiresAt < before).sort(([, a], [, b]) => a.expiresAt - b.expiresAt)
+      for (const [code] of expired.slice(0, limit)) {
+        rooms.delete(code)
+        presence.delete(code)
       }
-      return deleted
+      return Math.min(expired.length, limit)
+    },
+
+    async saveMatchSummary(summary) {
+      summaries.push(summary)
     },
   }
 }

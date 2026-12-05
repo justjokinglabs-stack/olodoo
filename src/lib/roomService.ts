@@ -17,7 +17,7 @@ import {
   stepAiBots,
   type AuthoritativeRoomData,
 } from './roomEngine'
-import type { RoomRepo } from './roomStore'
+import { summarizeMatch, type RoomRepo } from './roomStore'
 
 /** A failure with an HTTP status and a stable code from the API contract (ARCHITECTURE "API v1"). */
 export class RoomError extends Error {
@@ -45,32 +45,20 @@ const PRESENCE_WRITE_MS = 5000
 const MINUTE_MS = 60_000
 const DAY_MS = 24 * 60 * MINUTE_MS
 
-/** D-018: a room expires this long after its last action. */
-const IDLE_LIMIT_MS: Record<AuthoritativeRoomData['status'], number> = {
-  lobby: 30 * MINUTE_MS,
-  playing: 20 * MINUTE_MS,
-  forfeit: 20 * MINUTE_MS,
-  victory: 15 * MINUTE_MS,
-}
-
-/**
- * - `none`: nothing to save.
- * - `presence`: only `lastSeenAt` changed; `version` is not bumped, and a conflict drops the write
- *   (heartbeats repeat every 5 s and failover waits 20 s, so losing one is harmless).
- * - `game`: anything else; a conflict reloads and re-runs.
- */
-export type RoomWrite = 'none' | 'presence' | 'game'
+/** `none`: nothing to save. `game`: save with a compare-and-set; a conflict reloads and re-runs. */
+export type RoomWrite = 'none' | 'game'
 
 /**
  * Loads the room, runs `fn` and saves the result with a compare-and-set on `version`.
  * On a version conflict the room is reloaded and `fn` re-run, up to 3 more times,
- * then RoomBusyError (503).
+ * then RoomBusyError (503). `seen` names a seat to mark present in room_presence, outside the room row (P2.10).
+ * The first save that ends a match also writes its summary.
  */
 export async function mutateRoom<T>(
   repo: RoomRepo,
   roomCode: string,
   now: number,
-  fn: (room: AuthoritativeRoomData) => { write: RoomWrite; result: T },
+  fn: (room: AuthoritativeRoomData) => { write: RoomWrite; result: T; seen?: string },
 ): Promise<T> {
   for (let attempt = 0; attempt <= MAX_RETRIES; attempt += 1) {
     const stored = await repo.findByCode(roomCode)
@@ -81,15 +69,23 @@ export async function mutateRoom<T>(
         `Room ${roomCode} was not found. Check the code on the host's screen.`,
       )
     }
-    // A status the engine does not know (the schema's 'closed') counts as expired.
-    if (now - (stored.room.lastActionAt ?? 0) > (IDLE_LIMIT_MS[stored.room.status] ?? 0)) {
+    if (now > stored.expiresAt) {
       throw new RoomError(410, 'ROOM_EXPIRED', 'This room has ended.')
     }
     const expectedVersion = stored.room.version
-    const { write, result } = fn(stored.room)
+    const wasOver = stored.room.status === 'victory'
+    const { write, result, seen } = fn(stored.room)
+    if (seen) await repo.touchPresence(stored.id, seen, now)
     if (write === 'none') return result
-    const saved = await repo.updateIfVersion(stored.id, expectedVersion, stored.room, now)
-    if (saved || write === 'presence') return result
+    if (await repo.updateIfVersion(stored.id, expectedVersion, stored.room, now)) {
+      if (!wasOver && stored.room.status === 'victory') {
+        // The game already saved; a lost summary must not fail the tap.
+        await repo.saveMatchSummary(summarizeMatch(stored.room, now)).catch((err: unknown) => {
+          console.error('Match summary failed', err)
+        })
+      }
+      return result
+    }
   }
   throw new RoomBusyError()
 }
@@ -199,7 +195,7 @@ export async function hostRoom(
     if (await repo.create(room, now)) {
       // shortcut: no scheduler yet, so each new room deletes a few long-dead ones;
       // move this to an hourly Vercel Schedule in P2.07 (D-018).
-      await repo.deleteStale(now - DAY_MS, 5).catch((err: unknown) => {
+      await repo.deleteExpired(now - DAY_MS, 5).catch((err: unknown) => {
         console.error('Room sweep failed', err)
       })
       return {
@@ -281,8 +277,11 @@ export async function getRoomState(
     const heartbeat = seat !== undefined && now - seat.lastSeenAt >= PRESENCE_WRITE_MS
     if (heartbeat) seat.lastSeenAt = now
     const changed = evaluateRoomTimeouts(room, catalog, now)
-    const write: RoomWrite = changed ? 'game' : heartbeat ? 'presence' : 'none'
-    return { write, result: { room: projectRoomForPlayer(room, playerId, now) } }
+    return {
+      write: changed ? 'game' : 'none',
+      seen: heartbeat ? playerId : undefined,
+      result: { room: projectRoomForPlayer(room, playerId, now) },
+    }
   })
 }
 

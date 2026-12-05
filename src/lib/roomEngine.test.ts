@@ -4,10 +4,8 @@ import {
   applyRoomAction,
   dealModeRound,
   evaluateRoomTimeouts,
-  hydrateRoomDoc,
   projectRoomForPlayer,
   projectRoomForStage,
-  serializeRoomForDb,
   stepAiBots,
   type AuthoritativeRoomData,
 } from './roomEngine'
@@ -549,10 +547,11 @@ describe('content deck', () => {
 })
 
 describe('persistence', () => {
-  it('serialize then hydrate keeps the room intact', () => {
+  // live_rooms stores the room as JSON (P2.10), so a started room must survive a JSON round trip.
+  it('a JSON round trip keeps a started room intact', () => {
     const room = startedRoom('fake_olodo')
-    const { lastActivityAt: _ignored, ...doc } = serializeRoomForDb(room)
-    expect(hydrateRoomDoc(doc)).toEqual(room)
+    expect(JSON.parse(JSON.stringify(room))).toEqual(room)
+    expect(room.matchStartedAt).toBe(NOW)
   })
 })
 

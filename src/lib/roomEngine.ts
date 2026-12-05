@@ -166,6 +166,9 @@ export interface RoomDeck {
   seatOffset: number
 }
 
+/** Bumped when game rules change, so match summaries from different rules can be told apart. */
+export const ENGINE_VERSION = 1
+
 export interface AuthoritativeRoomData {
   roomCode: string
   status: 'lobby' | 'playing' | 'forfeit' | 'victory'
@@ -188,6 +191,8 @@ export interface AuthoritativeRoomData {
   viewers?: Array<{ id: string; tokenHash: string; addedAt: number }>
   /** Host closed the lobby to new joins. */
   locked?: boolean
+  /** When the current match started (START_MATCH), for match summaries. */
+  matchStartedAt?: number
 }
 
 function survivingPlayers(players: RoomPlayer[]): RoomPlayer[] {
@@ -1366,6 +1371,7 @@ export function applyRoomAction(
       room.round = 1
       room.status = 'playing'
       room.forfeit = null
+      room.matchStartedAt = now
       room.players = room.players.map((p) => ({
         ...p,
         strikes: 0,
@@ -1897,73 +1903,4 @@ export function projectRoomForStage(
     }
   }
   return base
-}
-
-export function hydrateRoomDoc(doc: Record<string, unknown>): AuthoritativeRoomData {
-  const modeObj =
-    doc.modeState && typeof doc.modeState === 'object'
-      ? (doc.modeState as Record<string, unknown>)
-      : {}
-  const forfeit =
-    modeObj.__forfeit && typeof modeObj.__forfeit === 'object'
-      ? (modeObj.__forfeit as ForfeitPayload)
-      : null
-  const ghostFeed = Array.isArray(modeObj.__ghostFeed)
-    ? (modeObj.__ghostFeed as GhostFeedItem[])
-    : []
-  const innerMode =
-    modeObj.inner && typeof modeObj.inner === 'object'
-      ? (modeObj.inner as ServerModeState)
-      : ({ kind: 'idle' } as const)
-
-  return {
-    roomCode: String(doc.roomCode ?? ''),
-    status: (doc.status as AuthoritativeRoomData['status']) ?? 'lobby',
-    activeMode: (doc.activeMode as LinkedGameMode) ?? 'fake_olodo',
-    hostPlayerId: String(doc.hostPlayerId ?? ''),
-    strikeThreshold: Number(doc.strikeThreshold ?? 3),
-    round: Number(doc.round ?? 1),
-    version: Number(doc.version ?? 1),
-    players: Array.isArray(doc.players) ? (doc.players as RoomPlayer[]) : [],
-    playerSecrets:
-      doc.playerSecrets && typeof doc.playerSecrets === 'object'
-        ? (doc.playerSecrets as Record<string, string>)
-        : {},
-    forfeit,
-    ghostFeed,
-    modeState: innerMode,
-    deck: modeObj.__deck && typeof modeObj.__deck === 'object' ? (modeObj.__deck as RoomDeck) : undefined,
-    lastActionAt: typeof modeObj.__lastActionAt === 'number' ? modeObj.__lastActionAt : undefined,
-    recentActions:
-      modeObj.__recentActions && typeof modeObj.__recentActions === 'object'
-        ? (modeObj.__recentActions as Record<string, string[]>)
-        : undefined,
-    viewers: Array.isArray(modeObj.__viewers) ? (modeObj.__viewers as AuthoritativeRoomData['viewers']) : undefined,
-    locked: modeObj.__locked === true ? true : undefined,
-  }
-}
-
-export function serializeRoomForDb(room: AuthoritativeRoomData, now = Date.now()) {
-  return {
-    roomCode: room.roomCode,
-    status: room.status,
-    activeMode: room.activeMode,
-    hostPlayerId: room.hostPlayerId,
-    strikeThreshold: room.strikeThreshold,
-    round: room.round,
-    version: room.version,
-    players: room.players,
-    playerSecrets: room.playerSecrets,
-    modeState: {
-      inner: room.modeState,
-      __forfeit: room.forfeit,
-      __ghostFeed: room.ghostFeed ?? [],
-      __deck: room.deck,
-      __lastActionAt: room.lastActionAt,
-      __recentActions: room.recentActions,
-      __viewers: room.viewers,
-      __locked: room.locked,
-    },
-    lastActivityAt: new Date(now).toISOString(),
-  }
 }

@@ -38,13 +38,14 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm typecheck
-      - run: pnpm test
       - name: Throwaway PAYLOAD_SECRET for this run
         run: |
           secret=$(openssl rand -hex 32)
           echo "::add-mask::$secret"
           echo "PAYLOAD_SECRET=$secret" >> "$GITHUB_ENV"
       - run: pnpm payload migrate
+      # After migrate: the RoomRepo contract tests also run against this Postgres (P2.10).
+      - run: pnpm test
       - name: Schema changes ship with a migration
         run: |
           pnpm payload migrate:create drift-check --skip-empty

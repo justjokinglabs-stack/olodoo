@@ -412,7 +412,7 @@ Known-bug tests still marked `it.fails` in `src/lib/roomEngine.test.ts`: 7 of 7.
 - [ ] P2.15 — Cheap polling: 304 replies and timed bomb urgency
 - [ ] P2.16 — `useRoom` hook, platform layer, saved seats
 - [ ] P2.17 — Real routes and `/join/[code]` links — BLOCKED: built and verified in the browser pane on branch `phase2-hosting-move`; a phone scan of a QR code waits on the user's phone check (with P2.18)
-- [ ] P2.18 — Full-screen phone layout on Tailwind tokens, installable PWA
+- [ ] P2.18 — Full-screen phone layout on Tailwind tokens, installable PWA — IN PROGRESS (Claude Code (Sonnet 5.5), 2026-12-05)
 - [ ] P2.19 — Accessibility pass
 - [ ] P2.20 — Pass & Play as a pure reducer
 - [ ] P2.21 — Finish the Classic Deck

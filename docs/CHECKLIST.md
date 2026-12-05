@@ -32,7 +32,6 @@
      - P3.01: markets, languages, and whether bots are a launch feature;
      - P4.01: business model.
   7. Later: P1.13 (parallel-write proof on the Figma preview), P1.20 (confirm the schema range change), P1.21 (publish plus a 3-phone test).
-  8. Delete the probe branch `p208-drift-probe` on GitHub and locally once you have seen the P2.08 evidence (runs 47494074960 and 47494112488).
 - **Known risks:**
   - Until P0.07 is done, Figma's beta database holds the only copy of the content, with no backup.
   - Whether Figma's conditional `updateOne` is atomic is unproven (P1.13). If it is not, concurrent writes can still be lost until rooms move to Postgres (P2.10).
@@ -68,7 +67,7 @@ Newest first. Use the template in AGENT_RULES.md §3.
     - Build was skipped.
   - Run 47493727565 on `main` (Figma version, typecheck and tests only): success.
   - The first push of `phase2-hosting-move` (`d35a7ac`) started no run, for an unknown reason. The next push did.
-- **Half-done:** the probe branch still exists on GitHub and locally. Deleting it needs the user's yes (Current status, item 8). The PLAN acceptance says "green on `main`"; that waits for the D-040 merge.
+- **Half-done:** none. At the user's yes, `p208-drift-probe` was deleted on GitHub and locally (it was `222d04b`). The PLAN acceptance says "green on `main`"; that waits for the D-040 merge.
 - **Next:** P2.09 on the same branch.
 
 ### 2026-12-05 — Claude Code (Sonnet 5.5) — repo move to justjokinglabs-stack/olodoo (D-044)

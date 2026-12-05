@@ -24,7 +24,23 @@ volta run --node 24.22.3 npx -y pnpm@10.34.3 test
 
 `typecheck` and `test` are the health check: both must pass before every commit, and CI runs them on every push.
 
-The app cannot run outside Figma Make yet. `pnpm dev` and `pnpm build` need the database, storage and auth env vars that only Figma Make provides. Preview and publish happen in Figma Make until the hosting move (D-007).
+## Local development
+
+Phase 2 code (branch `phase2-hosting-move`, D-040) runs on your own Postgres. `main` still runs only inside Figma Make until that branch is merged.
+
+You need a Postgres database. Pick one:
+
+- **Neon `dev` branch** (what this machine uses today): install the [Neon CLI](https://neon.com/docs/cli/install), sign in with the project's account (ACCOUNTS.md "Neon Postgres"), then run `neon checkout dev --profile olodo`. It writes the `dev` branch's `DATABASE_URL` and `DATABASE_URL_UNPOOLED` into `.env.local`. Never point local work at the `main` branch, which is production.
+- **Docker** (once Docker Desktop is installed): `docker compose up -d` starts Postgres 18 on port 5432. Copy `.env.example` to `.env` and set both database URLs to `postgres://olodo:olodo@localhost:5432/olodo`. If `.env.local` exists, it overrides `.env`, so remove its database lines.
+
+Then, with `V="volta run --node 24.22.3 npx -y pnpm@10.34.3"`:
+
+1. Add `PAYLOAD_SECRET` to your env file: any random value of 32 bytes or more, such as the output of `openssl rand -hex 32`. Keep it out of git.
+2. `$V payload migrate` applies `src/migrations/`.
+3. `$V dev` serves the app on http://localhost:3000. The first visit to `/admin` asks you to create the first admin.
+4. `$V build` makes a production build.
+
+Leave `BLOB_READ_WRITE_TOKEN` empty locally: uploads then go to the local disk instead of Vercel Blob. After any change to a collection or global, run `$V payload migrate:create <name>` and commit the new files in `src/migrations/`. Production runs `payload migrate` before `build` (P2.07).
 
 ## Docs
 

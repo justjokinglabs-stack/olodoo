@@ -917,3 +917,14 @@ All G entries marked "current behaviour" describe the code at commit `86de750`. 
 - **Consequences:** Two lines of history until the merge. Cache headers in `Media.upload.modifyResponseHeaders` no longer apply (Blob sets its own). `Admins.access.create` is `() => false`; check in P2.03 that the create-first-user screen still works.
 - **Revisit when:** P0.07 is done (merge the branch), or image sizes are needed (add `@payloadcms/transformer-sharp`).
 - **Links:** D-007, D-039, P0.07, P2.02, P2.03, P2.09
+
+## D-041 — Local development on a Neon dev branch until Docker is installed
+
+- **Status:** Accepted
+- **Date:** 2026-12-05
+- **Decided by:** the user (chat, 2026-12-05: Docker first, then "Neon dev branch for now" once Docker turned out not to be installed)
+- **Context:** P2.03 planned Docker Postgres for local work. Docker is not installed on this machine.
+- **Decision:** Local work uses the Neon branch `dev` (`br-orange-cloud-bb21ycdw`) of project `holy-union-59247842`. `docker-compose.yml` stays (Postgres 18, the Neon major version) for when Docker is installed. Never point local work at the Neon `main` branch.
+- **Consequences:** Local work needs network access and the Neon sign-in. The `dev` branch has no expiry (no `neon.ts` TTL); reset it from `main` when it drifts.
+- **Revisit when:** Docker Desktop is installed.
+- **Links:** P2.03, D-039, D-040

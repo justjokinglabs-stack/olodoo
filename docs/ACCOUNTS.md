@@ -106,7 +106,7 @@ Prices are list prices in USD, excluding tax, checked on **2026-11-27** unless a
 **Status (2026-12-05):** created directly on Neon, not through the Vercel Marketplace (D-039).
 - Account `justjokinglabs@gmail.com`, org `org-billowing-heart-50175972` ("Anesu", Free plan).
 - Project "Olodo Uprising Game And Admin Studio", id `holy-union-59247842`, region AWS US East (N. Virginia) `aws-us-east-1`, Postgres 18, default branch `main`, database `neondb`.
-- Linked with `neon init --no-config` (CLI profile `olodo`). The git-ignored `.neon` file pins org, project and branch; `.env.local` (git-ignored) holds `DATABASE_URL`, `DATABASE_URL_UNPOOLED`, `NEON_BRANCH`, `NEON_BRANCH_ID`, `NEON_FUNCTION_HOST_SUFFIX`. Refresh it with `neon env pull --profile olodo`.
+- Linked with `neon init --no-config` (CLI profile `olodo`). Branches: `main` (production; its credentials are kept in the git-ignored `.env.neon`) and `dev` (`br-orange-cloud-bb21ycdw`, local development, created 2026-12-05). The git-ignored `.neon` file pins the `dev` branch, so `.env.local` holds the `dev` branch's `DATABASE_URL`, `DATABASE_URL_UNPOOLED`, `NEON_BRANCH`, `NEON_BRANCH_ID` and `NEON_FUNCTION_HOST_SUFFIX`, plus a local-only `PAYLOAD_SECRET`. Refresh with `neon env pull --profile olodo --file .env.local`; never pull `main` into a local env file.
 - Nothing reads these yet: `src/payload.config.ts` still uses `buildFigmaConfig()` until P2.02.
 - Gaps: the Free plan keeps only 6 hours of restore history, short of D-026; upgrade to Launch before real data lands. Vercel functions should run in `iad1` (Washington, D.C.) to sit next to `aws-us-east-1`.
 - Console: https://console.neon.tech/app/projects/holy-union-59247842/

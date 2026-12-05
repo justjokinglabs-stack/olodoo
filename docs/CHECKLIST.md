@@ -55,6 +55,13 @@
 
 Newest first. Use the template in AGENT_RULES.md §3.
 
+### 2026-12-05 — Claude Code (Sonnet 5.5) — P2.03
+- **Changed:** `docker-compose.yml` (Postgres 18, matching Neon), `.env.example` (names only) with `!.env.example` in `.gitignore`, the initial migration `src/migrations/20261205_064349_initial` (55 tables), README "Local development". Package scripts lost their POSIX `NODE_OPTIONS=...` prefixes and `dev` is plain `next dev`, because pnpm runs scripts through cmd.exe on Windows. Docker is not installed, so at the user's choice local work uses a new Neon branch `dev` (`br-orange-cloud-bb21ycdw`); `.neon` pins it and `.env.local` holds its URLs plus a local-only `PAYLOAD_SECRET`. The Neon `main` credentials moved to the git-ignored `.env.neon`. D-041.
+- **Commits:** `ad5ab9a` (WIP) and the P2.03 commit after it, on the branch.
+- **Verified:** `payload migrate` on Neon `dev`: "Migrated: 20261205_064349_initial". `pnpm dev`: `/` rendered the home page and `/admin` redirected to "Create first user" (Payload's first-user registration overrides `Admins.access.create`). `pnpm build`: exit 0, 13 routes. typecheck clean; tests 107 passed (107).
+- **Half-done:** the Docker path (`docker compose up -d` then migrate) is untested. Adding a second admin is blocked by `Admins.access.create: () => false` until P2.09. The build step `payload migrate && pnpm build` moves into `vercel.ts` in P2.07.
+- **Next:** P2.04 (in progress on the same branch).
+
 ### 2026-12-05 — Claude Code (Sonnet 5.5) — P2.02
 - **Changed:** On branch `phase2-hosting-move` (D-040), `src/payload.config.ts` uses `buildConfig` with `postgresAdapter` (uuid ids, `push: false`, `src/migrations`), `lexicalEditor()`, GraphQL off, and `vercelBlobStorage` under `storage` (media served from the Blob CDN). Removed `@payloadcms/figma` and `@payloadcms/plugin-mcp` plus `figma-image-loader.ts`, the MCP `.well-known` route and the Figma SSO `/admin/logout` route. `next.config.ts` uses `images.remotePatterns` for the Blob host. Admins now have Payload's own password auth. Local tag `figma-final` on `0cf56d9` (not pushed).
 - **Deviations from PLAN:** Payload 4 has no `sharp` option and takes storage adapters under `storage`; PLAN P2.02 is corrected.
@@ -173,8 +180,8 @@ Known-bug tests still marked `it.fails` in `src/lib/roomEngine.test.ts`: 7 of 7.
 
 - [ ] P2.01 — Create the hosting accounts · needs user — PARTLY DONE: Neon project created 2026-12-05 (D-039); Vercel and Blob still to create
 - [x] P2.02 — Payload on Postgres and Vercel Blob — on branch `phase2-hosting-move`
-- [ ] P2.03 — Local development on Docker Postgres, migrations in the build — next, on branch `phase2-hosting-move`
-- [ ] P2.04 — Remove Figma-only code and rules
+- [ ] P2.03 — Local development on Docker Postgres, migrations in the build — BLOCKED: verified on a Neon `dev` branch; the Docker path is untested because Docker is not installed (branch `phase2-hosting-move`)
+- [ ] P2.04 — Remove Figma-only code and rules — IN PROGRESS (Claude Code (Sonnet 5.5), 2026-12-05), branch `phase2-hosting-move`
 - [ ] P2.05 — Versions and drafts on content
 - [ ] P2.06 — Idempotent seed script
 - [ ] P2.07 — Vercel project, environments and preview databases · needs user

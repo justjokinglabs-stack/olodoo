@@ -251,7 +251,7 @@ Known-bug tests still marked `it.fails` in `src/lib/roomEngine.test.ts`: 7 of 7.
 - [ ] P2.06 — Idempotent seed script
 - [ ] P2.07 — Vercel project, environments and preview databases · needs user
 - [x] P2.08 — CI builds and checks migrations — on branch `phase2-hosting-move`; CI runs 47494074960 (green) and 47494112488 (probe fails the drift check)
-- [ ] P2.09 — Admin login, roles and a tamper-proof audit log
+- [ ] P2.09 — Admin login, roles and a tamper-proof audit log — IN PROGRESS (Claude Code (Sonnet 5.5), 2026-12-05)
 - [ ] P2.10 — Rooms move to a `live_rooms` table
 - [ ] P2.11 — Cut over from Figma Make to Vercel · needs user
 - [ ] P2.12 — Folder boundaries: shared, server, client

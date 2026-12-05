@@ -1312,6 +1312,27 @@ Olodo Uprising is a phone party game, with Pass & Play on one phone and Linked P
 **Size:** M
 **Needs user?** no
 
+### P2.26 — End-to-end browser test of the player flows
+**Why:** the user asked for the game to work end to end and be tested in real browsers (2026-12-05). Phase 1 runtime behaviour was never checked outside Figma Make, so the linked modes may hide real bugs, and nothing repeatable proves host, join and a round still work after a change. This takes P3.08 step 1 (the local Playwright test) early; P3.08 keeps the CI workflow on previews and the Vercel rollout.
+**Files/areas:** new `e2e/`, new `playwright.config.ts`, `package.json` (`@playwright/test`, `test:e2e`), `vitest.config.ts` (exclude `e2e/**`), and whatever the flows show is broken: `src/client/PlayerDeviceFrame.tsx`, `src/client/LinkedPartyViews.tsx`, `src/client/TvStageView.tsx`, `src/server/engine/roomEngine.ts`, `src/server/rooms/roomService.ts`, `src/app/api/rooms/**`
+**Steps:**
+1. Play the real flows in a phone-sized viewport, one isolated browser context per player, against `next dev` on the Neon `dev` branch:
+   - host on `/play`, two or three players join through `/join/<code>`;
+   - start a match and play every linked mode through one round to its outcome;
+   - attach a TV at `/tv/<code>`; refresh mid-game; leave a room; the host removes a player;
+   - `/?room=<code>` redirects; Pass & Play Word Chain to a victory; the Classic Prompt deck with no content.
+2. Fix what is broken at its root, with unit tests for engine and service changes.
+3. Fix small copy and flow problems a first-time player would hit. Anything bigger becomes a new task.
+4. Add `@playwright/test` (exact version) with `playwright.config.ts` on the installed Google Chrome (`channel: 'chrome'`, no browser download), specs in `e2e/`, a `test:e2e` script and the base URL from `E2E_BASE_URL` (default `http://localhost:3000`). Vitest skips `e2e/**`.
+**Acceptance:**
+- The suite covers: one context hosts and two join through `/join/<code>`; the host starts a match and one round of a linked mode reaches its outcome on every phone; a refresh keeps the seat; the TV attaches; `/?room=` redirects; one Pass & Play flow.
+- `pnpm test:e2e` passes 3 runs in a row against a running dev server (summary lines in the Session log).
+- `pnpm typecheck` and `pnpm test` pass, and `pnpm test` runs no e2e spec.
+- Each bug found is fixed with a test, or listed as a new task.
+**Depends on:** P2.17
+**Size:** M
+**Needs user?** no
+
 ---
 
 ## Phase 3 — Harden, then launch publicly on the web

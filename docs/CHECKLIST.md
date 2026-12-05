@@ -422,7 +422,7 @@ Newest first. Use the template in AGENT_RULES.md §3.
 
 Known-bug tests still marked `it.fails` in `src/lib/roomEngine.test.ts`: 7 of 7. Their fixes are P1.03, P1.06 (two tests), P1.09 and P1.10 (three tests).
 
-## Phase 2 — Move to Vercel + Neon, then build the real web product (6/25)
+## Phase 2 — Move to Vercel + Neon, then build the real web product (6/26)
 
 - [ ] P2.01 — Create the hosting accounts · needs user — PARTLY DONE: Neon project created 2026-12-05 (D-039); Vercel and Blob still to create
 - [x] P2.02 — Payload on Postgres and Vercel Blob — on branch `phase2-hosting-move`
@@ -449,6 +449,7 @@ Known-bug tests still marked `it.fails` in `src/lib/roomEngine.test.ts`: 7 of 7.
 - [ ] P2.23 — `/studio` keeps live operations, with real numbers
 - [ ] P2.24 — Decide the open game rules · needs user
 - [ ] P2.25 — Word Chain validation as decided
+- [ ] P2.26 — End-to-end browser test of the player flows — IN PROGRESS (Claude Code (Sonnet 5.5), 2026-12-05)
 
 ## Phase 3 — Harden, then launch publicly on the web (0/14)
 
@@ -496,3 +497,4 @@ Known-bug tests still marked `it.fails` in `src/lib/roomEngine.test.ts`: 7 of 7.
 Work found after 2026-11-27 goes here first, then into PLAN.md with the next free ID in its phase (AGENT_RULES.md §3.3). Use one line each: date, who found it, what it is, the file or area, and the proposed phase.
 
 - 2026-12-05, Claude Code (Sonnet 5.5), P2.09: the app connects to Postgres as the table owner, so it could drop the audit trigger; a separate app role closes that (`src/migrations/20261205_073700_roles_audit.ts`). Added as P3.14.
+- 2026-12-05, Claude Code (Sonnet 5.5), user request: play every player flow end to end in real browsers, fix what is broken and leave a repeatable Playwright test (`e2e/`). Takes P3.08 step 1 early. Added as P2.26.

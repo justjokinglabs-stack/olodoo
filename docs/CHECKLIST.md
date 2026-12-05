@@ -350,7 +350,7 @@ Known-bug tests still marked `it.fails` in `src/lib/roomEngine.test.ts`: 7 of 7.
 - [ ] P2.09 — Admin login, roles and a tamper-proof audit log — BLOCKED: built and verified on branch `phase2-hosting-move` except the reset email through Resend, which needs the user's Resend account and key
 - [x] P2.10 — Rooms move to a `live_rooms` table — on branch `phase2-hosting-move`; CI run 47496615723 ran the Postgres contract tests (129 tests passed)
 - [ ] P2.11 — Cut over from Figma Make to Vercel · needs user
-- [ ] P2.12 — Folder boundaries: shared, server, client
+- [ ] P2.12 — Folder boundaries: shared, server, client — IN PROGRESS (Claude Code (Sonnet 5.5), 2026-12-05)
 - [ ] P2.13 — Engine refactor: injected randomness and clock, versioned state
 - [ ] P2.14 — `/api/v1` contract with zod schemas and stable errors
 - [ ] P2.15 — Cheap polling: 304 replies and timed bomb urgency

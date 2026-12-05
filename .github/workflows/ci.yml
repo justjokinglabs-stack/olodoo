@@ -7,6 +7,26 @@ on:
 jobs:
   check:
     runs-on: ubuntu-latest
+    # Caps a run if a schema prompt in migrate:create ever waits for input that CI cannot give.
+    timeout-minutes: 20
+    services:
+      # Throwaway database for migrations and the build. Postgres 18 matches Neon (D-039) and docker-compose.yml.
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_USER: olodo
+          POSTGRES_PASSWORD: olodo
+          POSTGRES_DB: olodo
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U olodo"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      DATABASE_URL: postgres://olodo:olodo@localhost:5432/olodo
+      DATABASE_URL_UNPOOLED: postgres://olodo:olodo@localhost:5432/olodo
     steps:
       - uses: actions/checkout@v5
       - uses: pnpm/action-setup@v4
@@ -19,4 +39,18 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm typecheck
       - run: pnpm test
-      # shortcut: no `pnpm build` here — it needs Figma Make's platform env vars; add it after the hosting move (phase 3).
+      - name: Throwaway PAYLOAD_SECRET for this run
+        run: |
+          secret=$(openssl rand -hex 32)
+          echo "::add-mask::$secret"
+          echo "PAYLOAD_SECRET=$secret" >> "$GITHUB_ENV"
+      - run: pnpm payload migrate
+      - name: Schema changes ship with a migration
+        run: |
+          pnpm payload migrate:create drift-check --skip-empty
+          if [ -n "$(git status --porcelain -- src/migrations)" ]; then
+            git status --short -- src/migrations
+            echo "::error::The Payload schema changed without a migration. Run 'pnpm payload migrate:create <name>' and commit src/migrations."
+            exit 1
+          fi
+      - run: pnpm build

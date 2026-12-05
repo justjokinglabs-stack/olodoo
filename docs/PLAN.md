@@ -951,13 +951,13 @@ Olodo Uprising is a phone party game, with Pass & Play on one phone and Linked P
 **Why:** CI cannot build today, and a schema change without a migration would break production (D-004).
 **Files/areas:** `.github/workflows/ci.yml` (remove the `shortcut:` comment, which wrongly says phase 3)
 **Steps:**
-1. Add a `postgres:17` service and a throwaway `PAYLOAD_SECRET` generated per run.
+1. Add a `postgres:18` service (the Neon major version, D-039; the plan first said 17) and a throwaway `PAYLOAD_SECRET` generated per run.
 2. After the tests:
    1. `pnpm payload migrate`;
-   2. `pnpm payload migrate:create --skip-empty` followed by `git diff --exit-code src/migrations`;
+   2. `pnpm payload migrate:create drift-check --skip-empty`, then fail if `git status --porcelain -- src/migrations` is not empty (`git diff` alone misses the new, untracked migration files);
    3. `pnpm build`.
-3. Check out with `lfs: true` if the build needs LFS files.
-**Acceptance:** CI is green on `main` with the build step. A test branch that adds a field without a migration fails the drift check.
+3. Check out with `lfs: true` if the build needs LFS files. (Not needed in P2.08: `git lfs ls-files` is empty; P2.18 and P4.05 add LFS icons.)
+**Acceptance:** CI is green on `main` with the build step (until the D-040 merge: on `phase2-hosting-move`). A test branch that adds a field without a migration fails the drift check.
 **Depends on:** P2.03
 **Size:** S
 **Needs user?** no

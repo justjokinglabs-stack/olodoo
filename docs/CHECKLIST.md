@@ -18,7 +18,7 @@
 - **Current phase:** Phase 2 (D-007 accepted 2026-12-05). P2.02, P2.04 and P2.05 are done and P2.03 is verified on a Neon `dev` branch, all on branch `phase2-hosting-move`; `main` stays deployable on Figma Make until the content export (P0.07) is done and the user approves the merge (D-040). 12 phase 1 tasks still wait on the Figma preview (P1.21).
 - **Last completed task:** P2.05 (versions and drafts on content), 2026-12-05, on branch `phase2-hosting-move`.
 - **Next task(s):**
-  - For agents: P2.08 (CI builds and checks migrations) or P2.09 (admin login, roles, audit log) on branch `phase2-hosting-move`. Their dependency P2.03 is done apart from the untested Docker path. P2.06 waits on P0.07. Nothing left in phase 1 needs no user input.
+  - For agents: P2.09 (admin login, roles, audit log) on branch `phase2-hosting-move`. P2.08 is done locally and waits on a push. Their dependency P2.03 is done apart from the untested Docker path. P2.06 waits on P0.07. Nothing left in phase 1 needs no user input.
   - For the user: P0.07 first, then say how code reaches the Figma Make file (P1.21 needs it).
 - **Waiting on the user:**
   1. **P0.07: export the content out of Figma's database. Urgent: it is the only copy, with no backup.** Done from inside Figma Make by the account owner.
@@ -31,6 +31,7 @@
      - P3.01: markets, languages, and whether bots are a launch feature;
      - P4.01: business model.
   7. Later: P1.13 (parallel-write proof on the Figma preview), P1.20 (confirm the schema range change), P1.21 (publish plus a 3-phone test).
+  8. P2.08: push `phase2-hosting-move` and check its CI run is green (migrate, drift check, build). Then push the local branch `p208-drift-probe`, check its CI fails at "Schema changes ship with a migration", and delete that branch locally and on GitHub.
 - **Known risks:**
   - Until P0.07 is done, Figma's beta database holds the only copy of the content, with no backup.
   - Whether Figma's conditional `updateOne` is atomic is unproven (P1.13). If it is not, concurrent writes can still be lost until rooms move to Postgres (P2.10).
@@ -40,7 +41,6 @@
   - Payload 4 is in beta: `4.0.0-beta.11` is pinned and beta.12 exists. `payload` and every `@payloadcms/*` package must move together (D-008).
   - Once seed files with secret answers are committed (P0.07), the repo must stay private.
   - `.gitattributes` sends images, fonts and archives through Git LFS. No LFS files are tracked yet, but the PWA and app icons will be (P2.18, P4.05), so Vercel and GitHub Actions need LFS turned on.
-  - The `shortcut:` comment in `.github/workflows/ci.yml` says the build step arrives "after the hosting move (phase 3)". The plan adds it in P2.08, in phase 2.
   - Apple guideline 4.2 ("website wrapper") could lead to rejection in phase 4. Nigerian carriers put many users behind one IP (CGNAT), which makes IP-based rate limits risky (P3.03).
 - **How to verify the repo is healthy:**
   - Run `pnpm typecheck` and `pnpm test`. This machine's global Node is 22, so run them through Volta:
@@ -48,12 +48,25 @@
     - `volta run --node 24.22.3 npx -y pnpm@10.34.3 test`
   - Expected on 2026-12-05 on branch `phase2-hosting-move` after P2.05: `Test Files  6 passed (6)`, `Tests  110 passed (110)`, no expected fails.
   - Agent worktrees under `.claude/worktrees/` are excluded from Vitest and tsc (`vitest.config.ts`, `tsconfig.json`).
-  - CI (`.github/workflows/ci.yml`) runs the same two checks on every push.
+  - CI (`.github/workflows/ci.yml`) runs the same two checks on every push. On branch `phase2-hosting-move` it also migrates a throwaway Postgres 18, fails on schema changes without a migration, and builds (P2.08).
   - On branch `phase2-hosting-move`, `pnpm dev` and `pnpm build` run against the Neon `dev` branch (README "Local development"), never Neon `main` (AGENT_RULES.md §6.6). On `main` they still run only inside Figma Make.
 
 ## Session log
 
 Newest first. Use the template in AGENT_RULES.md §3.
+
+### 2026-12-05 — Claude Code (Sonnet 5.5) — P2.08
+- **Changed:** `.github/workflows/ci.yml` gets a `postgres:18` service, the database URLs and a `PAYLOAD_SECRET` made per run with `openssl rand` (masked). After typecheck and tests it runs `pnpm payload migrate`, a drift check, then `pnpm build`, with a 20-minute job timeout. The drift check runs `payload migrate:create drift-check --skip-empty` and fails if `git status --porcelain -- src/migrations` is not empty. The wrong `shortcut:` comment (build "in phase 3") is gone. A local branch `p208-drift-probe` adds one optional prompt field with no migration, for the acceptance run.
+- **Deviations from PLAN:** `postgres:18`, not 17, to match Neon (D-039). `git status --porcelain` instead of `git diff --exit-code`, which misses untracked migration files. No `lfs: true`, because no LFS files are tracked yet. PLAN P2.08 is corrected.
+- **Commits:** `95d7ba8` (claim) and the P2.08 commit after it, on the branch. `p208-drift-probe` is a local branch with one commit on top.
+- **Verified (locally, on Neon `dev`; Docker is not installed):**
+  - The workflow parses as YAML: one service, `postgres:18`, and the steps in order.
+  - `payload migrate`: nothing pending.
+  - The drift step as written in CI, clean: "Cancelled." with no file created, then "drift check: clean", exit 0.
+  - With a probe field added to Prompts: it created `20261205_070638_drift_check.ts`/`.json` and changed `index.ts`, then printed the error and exited 1. The probe and its files were removed.
+  - `pnpm build` already passed on this code in P2.05.
+- **Half-done:** the acceptance needs GitHub runs, so P2.08 is BLOCKED on the user (Current status, item 8). Unproven until then: the `postgres:18` service and a migrate from empty on GitHub's runner.
+- **Next:** P2.09 on the same branch.
 
 ### 2026-12-05 — Claude Code (Sonnet 5.5) — P2.05
 - **Changed:**
@@ -207,7 +220,7 @@ Known-bug tests still marked `it.fails` in `src/lib/roomEngine.test.ts`: 7 of 7.
 - [x] P2.05 — Versions and drafts on content — on branch `phase2-hosting-move`
 - [ ] P2.06 — Idempotent seed script
 - [ ] P2.07 — Vercel project, environments and preview databases · needs user
-- [ ] P2.08 — CI builds and checks migrations — IN PROGRESS (Claude Code (Sonnet 5.5), 2026-12-05), branch `phase2-hosting-move`
+- [ ] P2.08 — CI builds and checks migrations — BLOCKED: done and checked locally on branch `phase2-hosting-move`; the GitHub CI runs need the user to push that branch and `p208-drift-probe`
 - [ ] P2.09 — Admin login, roles and a tamper-proof audit log
 - [ ] P2.10 — Rooms move to a `live_rooms` table
 - [ ] P2.11 — Cut over from Figma Make to Vercel · needs user

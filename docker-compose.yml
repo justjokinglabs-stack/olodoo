@@ -1,0 +1,18 @@
+# Local Postgres for development (P2.03). Production and previews use Neon (D-039).
+# Postgres 18 matches the Neon project. The password is a local-only value, not a secret.
+services:
+  postgres:
+    image: postgres:18
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: olodo
+      POSTGRES_PASSWORD: olodo
+      POSTGRES_DB: olodo
+    ports:
+      - '5432:5432'
+    volumes:
+      # Postgres 18 images keep data under /var/lib/postgresql/<major>/docker.
+      - olodo-pgdata:/var/lib/postgresql
+
+volumes:
+  olodo-pgdata:

@@ -16,14 +16,14 @@
 
 - **Last updated:** 2026-12-05, by: Claude Code (Sonnet 5.5)
 - **Current phase:** Phase 2 (D-007 accepted 2026-12-05). P2.02, P2.04, P2.05, P2.08, P2.10 and P2.12 are done, P2.03 is verified on a Neon `dev` branch, and P2.09 is built and verified except the Resend email, all on branch `phase2-hosting-move`; `main` stays deployable on Figma Make until the content export (P0.07) is done and the user approves the merge (D-040). 12 phase 1 tasks still wait on the Figma preview (P1.21).
-- **Last completed task:** P2.12 (folder boundaries: `src/shared`, `src/server`, `src/client`), 2026-12-05, on branch `phase2-hosting-move`.
+- **Last completed task:** P2.12 (folder boundaries: `src/shared`, `src/server`, `src/client`), 2026-12-05, on branch `phase2-hosting-move`. P2.17 (real routes) is built and verified except a phone scan of a QR code.
 - **Next task(s):**
-  - For agents: P2.13 (engine refactor: injected randomness and clock, versioned state) on branch `phase2-hosting-move`; its dependency P2.12 is done. P2.09 waits only on the Resend test below; P2.06 waits on P0.07; P2.11 needs the user. Nothing left in phase 1 needs no user input.
+  - For agents: P2.18 (full-screen phone layout, installable PWA), then P2.19, on branch `phase2-hosting-move`. The user asked for the player screens before P2.13–P2.16 (D-048). P2.09 waits only on the Resend test below; P2.06 waits on P0.07; P2.11 needs the user. Nothing left in phase 1 needs no user input.
   - For the user: P0.07 first, then say how code reaches the Figma Make file (P1.21 needs it).
 - **Waiting on the user:**
   1. **P0.07: export the content out of Figma's database. Urgent: it is the only copy, with no backup.** Done from inside Figma Make by the account owner. The repo is now public: keep the export in the git-ignored `seed/` folder plus a backup outside the repo, and do not commit it.
      - P0.09: decide where the secret answers live (a private repo, outside git with an encrypted backup, or secret fields kept apart).
-  2. P2.09's last check: create the Resend account (ACCOUNTS.md "Resend") and put `RESEND_API_KEY` and `EMAIL_FROM` in the git-ignored `.env.local`; an agent then sends a test reset email. Also review D-045, D-046 and D-047 (role, live-room and folder-boundary details beyond the plan).
+  2. P2.09's last check: create the Resend account (ACCOUNTS.md "Resend") and put `RESEND_API_KEY` and `EMAIL_FROM` in the git-ignored `.env.local`; an agent then sends a test reset email. Also review D-045, D-046, D-047 and D-049 (role, live-room, folder-boundary and route details beyond the plan).
   3. Review the phase 1 decisions marked Proposed (D-031–D-036, G-021, G-022) and accept or change them; G-003 (strike limit 1–5) and P1.27 (stem statistics) need a choice.
   4. Say how code moves from this repo into the Figma Make file. P1.21 needs it, and no doc records it yet.
   5. P1.19: test what a view-only Figma collaborator can do in `/admin`. This can be done now.
@@ -32,6 +32,7 @@
      - P3.01: markets, languages, and whether bots are a launch feature;
      - P4.01: business model.
   7. Later: P1.13 (parallel-write proof on the Figma preview), P1.20 (confirm the schema range change), P1.21 (publish plus a 3-phone test).
+  8. After P2.18: a phone check. Open the dev server by its LAN address on a laptop, host a room, scan its QR code with an iPhone and an Android phone (P2.17), and look for bezel, sideways scroll or the notch (P2.18).
 - **Known risks:**
   - Until P0.07 is done, Figma's beta database holds the only copy of the content, with no backup.
   - Whether Figma's conditional `updateOne` is atomic is unproven (P1.13). If it is not, concurrent writes can still be lost on `main` until the D-040 merge; on `phase2-hosting-move`, rooms are in Postgres `live_rooms` with an atomic compare-and-set (P2.10).
@@ -47,7 +48,7 @@
   - Run `pnpm typecheck` and `pnpm test`. This machine's global Node is 22, so run them through Volta:
     - `volta run --node 24.22.3 npx -y pnpm@10.34.3 typecheck`
     - `volta run --node 24.22.3 npx -y pnpm@10.34.3 test`
-  - Expected on 2026-12-05 on branch `phase2-hosting-move` after P2.12: `Test Files  9 passed (9)`, `Tests  126 passed (126)`, no expected fails. Without `DATABASE_URL` the Postgres half of the `RoomRepo` contract tests is skipped.
+  - Expected on 2026-12-05 on branch `phase2-hosting-move` after P2.17: `Test Files  10 passed (10)`, `Tests  128 passed (128)`, no expected fails. Without `DATABASE_URL` the Postgres half of the `RoomRepo` contract tests is skipped.
   - To run the contract tests against the Neon `dev` branch: `volta run --node 24.22.3 node --env-file=.env.local node_modules/vitest/vitest.mjs run src/server/rooms/roomStore.test.ts`. Expected: `Tests  13 passed (13)`. Never point it at Neon `main`.
   - Agent worktrees under `.claude/worktrees/` are excluded from Vitest and tsc (`vitest.config.ts`, `tsconfig.json`).
   - CI (`.github/workflows/ci.yml`) runs the same two checks on every push. On branch `phase2-hosting-move` it also migrates a throwaway Postgres 18 before the tests (so the contract tests run on it, P2.10), fails on schema changes without a migration, and builds (P2.08).
@@ -56,6 +57,43 @@
 ## Session log
 
 Newest first. Use the template in AGENT_RULES.md §3.
+
+### 2026-12-05 — Claude Code (Sonnet 5.5) — P2.17
+- **Changed:**
+  - The user asked to make the web app user ready and chose the player screens before P2.13–P2.16 (D-048, Accepted).
+  - New pages:
+    - `/` is a static landing screen with no catalog (`HomeScreen`).
+    - `/play` is Pass & Play plus hosting.
+    - `/join/<code>`, `/room/<code>` and `/tv/<code>` are static shells: `next.config.ts` rewrites them to `/join`, `/room` and `/tv`, and the screens read the code with `src/client/routes.ts`.
+    - `/studio/lab` is the multi-phone lab (`PartyLab.tsx`, was `OlodoExperience.tsx`) behind the admin login. The single-phone tab is gone.
+  - `PlayerDeviceFrame` takes `route`:
+    - the address follows the screen (`history.replaceState`);
+    - a real phone's seat is saved per room in `localStorage`;
+    - `/room/<code>` with no seat sends the player to join;
+    - real players start with an empty name;
+    - on a real phone, TV STAGE opens `/tv/<code>`.
+  - Invites and QR codes use `/join/<code>`, and `/?room=ABCD` redirects there. The studio links point at `/studio/lab`. Choices beyond the plan are in D-049 (Proposed).
+- **Commits:** `e64005b` docs: claim P2.17; `5d58301` P2.17: real pages for play, join, room and TV; lab moves to studio; the docs commit with this entry. None pushed.
+- **Verified:**
+  - `pnpm typecheck` clean. `pnpm test`: `Test Files  10 passed (10)`, `Tests  128 passed (128)`, including the boundary test and a new `routes.test.ts`.
+  - `pnpm build` exit 0. The route table shows `○ /`, `○ /play`, `○ /join`, `○ /room` and `○ /tv`, and `ƒ /studio` and `ƒ /studio/lab`.
+  - Browser pane on `next dev` against Neon `dev`:
+    - Home has no tab switcher. PLAY NOW goes to `/play`, and the hub to `/join`.
+    - CREATE PARTY ROOM goes to `/room/PTMZ` with `olodo-seat-PTMZ` saved, and a reload of `/room/PTMZ` keeps "Tobi (YOU)".
+    - `fetch('/?room=PTMZ')` lands on `/join/PTMZ?room=PTMZ`.
+    - A second tab:
+      - `/join/PTMZ` with the shared seat went back into the room;
+      - after clearing the seat, `/join/PTMZ` showed the join tab with PTMZ filled in, and joining as Ada went to `/room/PTMZ`;
+      - the host tab showed `LINKED DEVICES (2/10)`.
+    - `/tv/ptmz` became `/tv/PTMZ`, showed the lobby with Tobi and Ada and no demo button, and polled the stage once a second.
+    - `/studio/lab` signed out redirects to `/admin/login?redirect=%2Fstudio%2Flab`.
+  - The QR payload is `joinUrl(origin, code)` (unit test).
+- **Half-done:**
+  - Not checked:
+    - a phone scan of the QR code (it needs a phone on the same network, with the page opened by the LAN address);
+    - `/studio/lab` signed in, because the dev database has no admin and creating one leaves permanent audit rows.
+  - Test room PTMZ is on Neon `dev` and expires by itself.
+- **Next:** P2.18 (full-screen layout, PWA), then P2.19. The user: a phone check once P2.18 lands.
 
 ### 2026-12-05 — Claude Code (Sonnet 5.5) — P2.12
 - **Changed:**
@@ -373,7 +411,7 @@ Known-bug tests still marked `it.fails` in `src/lib/roomEngine.test.ts`: 7 of 7.
 - [ ] P2.14 — `/api/v1` contract with zod schemas and stable errors
 - [ ] P2.15 — Cheap polling: 304 replies and timed bomb urgency
 - [ ] P2.16 — `useRoom` hook, platform layer, saved seats
-- [ ] P2.17 — Real routes and `/join/[code]` links — IN PROGRESS (Claude Code (Sonnet 5.5), 2026-12-05; the user asked for it before P2.13–P2.16)
+- [ ] P2.17 — Real routes and `/join/[code]` links — BLOCKED: built and verified in the browser pane on branch `phase2-hosting-move`; a phone scan of a QR code waits on the user's phone check (with P2.18)
 - [ ] P2.18 — Full-screen phone layout on Tailwind tokens, installable PWA
 - [ ] P2.19 — Accessibility pass
 - [ ] P2.20 — Pass & Play as a pure reducer

@@ -72,7 +72,8 @@ Claude Code and Google Antigravity take turns on this repo. Start at the "Start 
 | `src/shared/` | Game types (`contract/`) and the action rules and limits both sides use (`game/`) |
 | `src/server/engine/roomEngine.ts` | Linked Party room rules, with tests in `roomEngine.test.ts` |
 | `src/server/rooms/` | Room storage (`live_rooms`) and the room service the API routes call |
-| `src/app/(frontend)/studio/_components/` | Ops Studio |
+| `src/app/(frontend)/` pages | `/` landing, `/play`, `/join/<code>`, `/room/<code>`, `/tv/<code>` (the code pages are static shells, rewritten in `next.config.ts`), `/studio` and the 3-phone lab at `/studio/lab` |
+| `src/app/(frontend)/studio/_components/` | Ops Studio and the 3-phone lab |
 | `src/collections/`, `src/globals/` | Payload schema: prompts, stems, party packs, rooms, game settings |
 | `src/migrations/` | Payload database migrations (commit one with every schema change) |
 

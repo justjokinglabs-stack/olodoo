@@ -1028,3 +1028,31 @@ All G entries marked "current behaviour" describe the code at commit `86de750`. 
 - **Consequences:** a new client import of `src/lib` or `src/server` fails `pnpm test`. P2.13 adds its engine rule to the same test file.
 - **Revisit when:** P2.13 extends the boundary test, P2.16 adds the platform layer, or the mobile build (phase 4) gets its own tsconfig.
 - **Links:** P2.12, D-013, ARCHITECTURE "Web frontend", `src/boundaries.test.ts`
+
+## D-048 — Player-facing screens before the server refactors
+
+- **Status:** Accepted
+- **Date:** 2026-12-05
+- **Decided by:** the user in chat ("Screens first"), when asked to make the web app user ready.
+- **Context:** the plan chains P2.13 (engine refactor), P2.14 (`/api/v1`), P2.15 (304 polling) and P2.16 (`useRoom` hook) before P2.17 (real routes), P2.18 (full-screen layout, PWA) and P2.19 (accessibility). Nothing changes on screen until P2.17.
+- **Decision:** do P2.17, P2.18 and P2.19 next, on the current `/api/rooms` routes and polling. P2.13–P2.16 follow.
+- **Consequences:** P2.16 replaces the polling inside `PlayerDeviceFrame` and `TvStageView` with its hook later, so some screen code is touched twice. P2.17 already does P2.16's step 3 for real phones (seats in `localStorage`).
+- **Revisit when:** P2.16 starts.
+- **Links:** P2.13–P2.19, D-049
+
+## D-049 — Real routes: details beyond the plan
+
+- **Status:** Proposed
+- **Date:** 2026-12-05
+- **Decided by:** agent design in P2.17; not yet reviewed by the user.
+- **Context:** P2.17 splits the one tabbed page into real routes. The plan leaves some choices open.
+- **Decision:**
+  - `/join/:code`, `/room/:code` and `/tv/:code` are rewritten in `next.config.ts` to static pages `/join`, `/room` and `/tv`, so the build's route table lists those three as static (○), not `[code]`. A `[code]` folder would render on the server for every new code. The screens read the code with `roomCodeFromPath` (`src/client/routes.ts`).
+  - `PlayerDeviceFrame` takes a `route` (`play`, `join` or `room`) and keeps its own screens. On each screen change it puts the address in step with `history.replaceState`: the party hub is `/join[/<code>]`, a seat in a room is `/room/<code>`, and other screens are `/play`. It replaces the entry rather than adding one, so Back leaves the game instead of stepping through its screens. Home and Play are separate documents, linked by full page loads, because `src/client` may not import `next/link`.
+  - A real phone's seat is saved in `localStorage` as `olodo-seat-<CODE>`, so it survives closing the tab (P2.16 step 3, done early). The lab's phones keep per-slot `sessionStorage`. `/join/<code>` with a saved seat for that room goes straight back into it, so rescanning the QR returns a player to their seat. In one browser profile all tabs share the seat.
+  - Invite links and QR codes use `window.location.origin`, not `PUBLIC_WEB_ORIGIN`: on the web they are the same, and preview deployments and LAN tests stay self-consistent. The mobile build gets its origin from the platform layer (P2.16). `/?room=ABCD` redirects (307) to `/join/ABCD`, and the query string comes along.
+  - The landing screen became `LandingScreen` and `HomeScreen`, so `/` ships no catalog. Real players start with an empty name, while the lab's phones are named. On a real phone, the lobby's TV STAGE button opens `/tv/<code>` in a new tab. The TV page has no demo button.
+  - `OlodoExperience.tsx` became `src/app/(frontend)/studio/_components/PartyLab.tsx` at `/studio/lab`, behind the same admin check as `/studio`, with its phones and TV tabs and without the single-phone tab. The studio links point there.
+- **Consequences:** a phone and the lab in the same tab no longer share a seat. Old `?lab=1` links show the home page.
+- **Revisit when:** P2.16 builds `useRoom` and the platform layer, or the mobile build needs the public origin.
+- **Links:** P2.17, D-048, `next.config.ts`, `src/client/routes.ts`

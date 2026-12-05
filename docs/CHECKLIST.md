@@ -373,7 +373,7 @@ Known-bug tests still marked `it.fails` in `src/lib/roomEngine.test.ts`: 7 of 7.
 - [ ] P2.14 — `/api/v1` contract with zod schemas and stable errors
 - [ ] P2.15 — Cheap polling: 304 replies and timed bomb urgency
 - [ ] P2.16 — `useRoom` hook, platform layer, saved seats
-- [ ] P2.17 — Real routes and `/join/[code]` links
+- [ ] P2.17 — Real routes and `/join/[code]` links — IN PROGRESS (Claude Code (Sonnet 5.5), 2026-12-05; the user asked for it before P2.13–P2.16)
 - [ ] P2.18 — Full-screen phone layout on Tailwind tokens, installable PWA
 - [ ] P2.19 — Accessibility pass
 - [ ] P2.20 — Pass & Play as a pure reducer

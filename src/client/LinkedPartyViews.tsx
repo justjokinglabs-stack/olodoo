@@ -34,6 +34,11 @@ function WaitingForHost() {
   return <div className="jury-watch-pill">WAITING FOR THE HOST...</div>
 }
 
+/** Shown to an eliminated seat where a play button would be (the engine rejects ghosts' moves). */
+function GhostWatching() {
+  return <div className="jury-watch-pill">YOU’RE OUT THIS MATCH — WATCH AND HECKLE ABOVE!</div>
+}
+
 function usePhaseCountdown(phaseEndsAt: number | undefined, serverNow: number) {
   const [secondsLeft, setSecondsLeft] = useState(0)
 
@@ -789,7 +794,7 @@ function FakeOlodoView({
         <div className="phase-box">
           <div className="phase-header">
             <span>
-              SPEAKING NOW: <strong>{currentSpeaker?.name.toUpperCase()}</strong>
+              SPEAKING NOW: <strong>{isMySpeakerTurn ? 'YOU' : currentSpeaker?.name.toUpperCase()}</strong>
             </span>
             <code>{timeLeft.toFixed(0)}s</code>
           </div>
@@ -803,12 +808,20 @@ function FakeOlodoView({
                 </div>
               ))}
           </div>
-          {!state.clues[room.myPlayerId] ? (
+          {state.clues[room.myPlayerId] ? (
+            <div className="locked-status">✓ CLUE LOCKED — LISTENING TO CIRCLE</div>
+          ) : !isMySpeakerTurn ? (
+            // The engine takes clues in speaker order only, so nobody else gets a box to type in.
+            <div className="locked-status">
+              WAIT YOUR TURN — LISTEN TO {currentSpeaker?.name.toUpperCase() ?? 'THE SPEAKER'}
+            </div>
+          ) : (
             <div className="quick-clue-bar">
               <input
                 value={clueInput}
                 onChange={(e) => setClueInput(e.target.value)}
-                placeholder={isMySpeakerTurn ? 'Type 1-word clue or speak aloud...' : 'Lock your clue...'}
+                placeholder="Say your clue aloud, or type it..."
+                aria-label="Your clue"
                 maxLength={40}
               />
               <button
@@ -821,8 +834,6 @@ function FakeOlodoView({
                 DONE
               </button>
             </div>
-          ) : (
-            <div className="locked-status">✓ CLUE LOCKED — LISTENING TO CIRCLE</div>
           )}
           {seatCan(room, 'OPEN_VOTING') && (
             <button
@@ -842,6 +853,9 @@ function FakeOlodoView({
             <span>WHO IS THE FAKE OLODO?</span>
             <code>{timeLeft.toFixed(0)}s</code>
           </div>
+          {!seatCan(room, 'CAST_VOTE') ? (
+            <GhostWatching />
+          ) : (
           <div className="vote-grid">
             {room.players
               .filter((p) => !p.eliminated)
@@ -867,6 +881,7 @@ function FakeOlodoView({
                 )
               })}
           </div>
+          )}
         </div>
       )}
 
@@ -1047,6 +1062,8 @@ function HivemindView({
               PHONES SYNCED)
             </div>
           </div>
+        ) : !seatCan(room, 'SUBMIT_HIVEMIND') ? (
+          <GhostWatching />
         ) : (
           <div className="phase-box">
             <div className="suggestion-pills">
@@ -1150,6 +1167,8 @@ function FibFlameView({
             <div className="locked-status">
               ✓ BLUFF SUBMITTED ({state.submittedPlayerIds.length}/{totalAlive} READY)
             </div>
+          ) : !seatCan(room, 'SUBMIT_BLUFF') ? (
+            <GhostWatching />
           ) : (
             <>
               <textarea
@@ -1188,7 +1207,7 @@ function FibFlameView({
               <button
                 type="button"
                 key={opt.optionId}
-                disabled={opt.isMine}
+                disabled={opt.isMine || !seatCan(room, 'VOTE_BLUFF')}
                 className={`fib-option-btn ${state.myVoteOptionId === opt.optionId ? 'selected' : ''}`}
                 onClick={() => onAction('VOTE_BLUFF', { optionId: opt.optionId })}
               >
@@ -1197,6 +1216,7 @@ function FibFlameView({
               </button>
             ))}
           </div>
+          {!seatCan(room, 'VOTE_BLUFF') && <GhostWatching />}
         </div>
       )}
 
@@ -1350,6 +1370,10 @@ function JuryModeView({
             </button>
           </div>
           <p className="phase-sub">Linked friends are voting VALID or OLODO on their phones!</p>
+        </div>
+      ) : !seatCan(room, 'JURY_VERDICT') ? (
+        <div className="phase-box">
+          <GhostWatching />
         </div>
       ) : (
         <div className="phase-box">

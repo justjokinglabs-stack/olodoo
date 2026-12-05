@@ -170,14 +170,14 @@ Sources: [Neon and Vercel overview](https://neon.com/docs/guides/vercel-overview
 - **For:** Payload admin password-reset emails (D-014); later any other transactional email.
 - **Plan:** Free: 100 emails/day, 3,000/month, 3 domains, 30-day log retention. Paid starts at Pro, $20/month for 50,000 emails ([Resend pricing](https://resend.com/pricing), checked 2026-11-27). Free is enough for admin resets.
 - **Owner:** Owner email.
-- **Status:** To create in phase 2; blocked by the domain.
+- **Status:** To create in phase 2; sending from our own address is blocked by the domain. The code is ready (P2.09): `@payloadcms/email-resend` 4.0.0-beta.11 is installed and used whenever `RESEND_API_KEY` is set.
 - **Human steps:**
   1. Create the account.
   2. Add a sending subdomain (Resend recommends a subdomain such as `notifications.<domain>` rather than the root).
   3. Add the DKIM and SPF records Resend generates (TXT, and MX or CNAME) at the DNS host. Verification often completes within 15 minutes but can take up to 72 hours ([Resend: add a domain](https://resend.com/docs/add-a-domain), checked 2026-11-27).
   4. Create a sending-only API key.
-- **Credentials:** `RESEND_API_KEY` (Vercel, Sensitive).
-- **Gotchas:** Resend requires a verified domain you own to send ([Resend domains](https://resend.com/docs/dashboard/domains/introduction)). Add DMARC after verification for better delivery. Check that Payload's Resend email adapter exists at the pinned beta (D-008) before planning on it.
+- **Credentials:** `RESEND_API_KEY` (Vercel, Sensitive) and `EMAIL_FROM`, the sender address (not a secret). Locally, both go in the git-ignored env file.
+- **Gotchas:** Resend requires a verified domain you own to send ([Resend domains](https://resend.com/docs/dashboard/domains/introduction)). Before that, its shared `onboarding@resend.dev` sender should reach only the account's own address, which is enough for the P2.09 reset-email test (not checked). Add DMARC after verification for better delivery. The Payload adapter exists at the pinned beta (checked 2026-12-05).
 
 ## Sentry
 

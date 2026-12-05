@@ -1519,6 +1519,18 @@ Olodo Uprising is a phone party game, with Pass & Play on one phone and Linked P
 **Size:** S
 **Needs user?** yes (go decision, announcement)
 
+### P3.14 — A database role that cannot drop the audit trigger
+**Why:** the trigger from P2.09 makes `audit_logs` append-only, but the app connects as the table owner, which can still disable or drop the trigger (the `shortcut:` comment in the migration).
+**Files/areas:** `src/migrations/20261205_073700_roles_audit.ts`, Neon roles, Vercel env vars, [ACCOUNTS.md](ACCOUNTS.md)
+**Steps:**
+1. Create a Neon role that owns the tables and runs migrations, and a second role for the running app with only `SELECT`, `INSERT`, `UPDATE` and `DELETE` on the tables (no ownership, no DDL).
+2. Point `DATABASE_URL` at the app role and keep the owner role for `payload migrate` in the build.
+3. Remove the `shortcut:` comment.
+**Acceptance:** connected as the app role, `ALTER TABLE audit_logs DISABLE TRIGGER ALL` fails, and the app still runs.
+**Depends on:** P2.07, P2.09
+**Size:** S
+**Needs user?** no
+
 ---
 
 ## Phase 4 — Android and iOS apps

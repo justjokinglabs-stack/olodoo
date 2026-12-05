@@ -15,15 +15,15 @@
 ## Current status
 
 - **Last updated:** 2026-12-05, by: Claude Code (Sonnet 5.5)
-- **Current phase:** Phase 2 (D-007 accepted 2026-12-05). P2.02, P2.04 and P2.05 are done and P2.03 is verified on a Neon `dev` branch, all on branch `phase2-hosting-move`; `main` stays deployable on Figma Make until the content export (P0.07) is done and the user approves the merge (D-040). 12 phase 1 tasks still wait on the Figma preview (P1.21).
+- **Current phase:** Phase 2 (D-007 accepted 2026-12-05). P2.02, P2.04, P2.05 and P2.08 are done, P2.03 is verified on a Neon `dev` branch, and P2.09 is built and verified except the Resend email, all on branch `phase2-hosting-move`; `main` stays deployable on Figma Make until the content export (P0.07) is done and the user approves the merge (D-040). 12 phase 1 tasks still wait on the Figma preview (P1.21).
 - **Last completed task:** P2.08 (CI builds and checks migrations), 2026-12-05, on branch `phase2-hosting-move`.
 - **Next task(s):**
-  - For agents: P2.09 (admin login, roles, audit log) on branch `phase2-hosting-move`. Its dependency P2.03 is done apart from the untested Docker path. P2.06 waits on P0.07. Nothing left in phase 1 needs no user input.
+  - For agents: P2.10 (rooms move to a `live_rooms` table) on branch `phase2-hosting-move`. Its dependencies P2.03 (apart from the untested Docker path) and P2.08 are done. P2.09 waits only on the Resend test below; P2.06 waits on P0.07. Nothing left in phase 1 needs no user input.
   - For the user: P0.07 first, then say how code reaches the Figma Make file (P1.21 needs it).
 - **Waiting on the user:**
   1. **P0.07: export the content out of Figma's database. Urgent: it is the only copy, with no backup.** Done from inside Figma Make by the account owner. The repo is now public: keep the export in the git-ignored `seed/` folder plus a backup outside the repo, and do not commit it.
      - P0.09: decide where the secret answers live (a private repo, outside git with an encrypted backup, or secret fields kept apart).
-  2. ~~P0.08~~: done. The user accepted D-007 on 2026-12-05.
+  2. P2.09's last check: create the Resend account (ACCOUNTS.md "Resend") and put `RESEND_API_KEY` and `EMAIL_FROM` in the git-ignored `.env.local`; an agent then sends a test reset email. Also review D-045 (role details beyond the plan).
   3. Review the phase 1 decisions marked Proposed (D-031–D-036, G-021, G-022) and accept or change them; G-003 (strike limit 1–5) and P1.27 (stem statistics) need a choice.
   4. Say how code moves from this repo into the Figma Make file. P1.21 needs it, and no doc records it yet.
   5. P1.19: test what a view-only Figma collaborator can do in `/admin`. This can be done now.
@@ -41,12 +41,13 @@
   - Payload 4 is in beta: `4.0.0-beta.11` is pinned and beta.12 exists. `payload` and every `@payloadcms/*` package must move together (D-008).
   - The repo is public since 2026-12-05 (D-044). The content export (P0.07) holds secret answers and must never be committed; `/seed/` is git-ignored until P0.09 decides where it lives.
   - `.gitattributes` sends images, fonts and archives through Git LFS. No LFS files are tracked yet, but the PWA and app icons will be (P2.18, P4.05), so Vercel and GitHub Actions need LFS turned on.
+  - Audit entries are permanent on every database (a trigger blocks UPDATE, DELETE and TRUNCATE, P2.09), but the app's database role owns the table and could drop the trigger until P3.14.
   - Apple guideline 4.2 ("website wrapper") could lead to rejection in phase 4. Nigerian carriers put many users behind one IP (CGNAT), which makes IP-based rate limits risky (P3.03).
 - **How to verify the repo is healthy:**
   - Run `pnpm typecheck` and `pnpm test`. This machine's global Node is 22, so run them through Volta:
     - `volta run --node 24.22.3 npx -y pnpm@10.34.3 typecheck`
     - `volta run --node 24.22.3 npx -y pnpm@10.34.3 test`
-  - Expected on 2026-12-05 on branch `phase2-hosting-move` after P2.05: `Test Files  6 passed (6)`, `Tests  110 passed (110)`, no expected fails.
+  - Expected on 2026-12-05 on branch `phase2-hosting-move` after P2.09: `Test Files  7 passed (7)`, `Tests  114 passed (114)`, no expected fails.
   - Agent worktrees under `.claude/worktrees/` are excluded from Vitest and tsc (`vitest.config.ts`, `tsconfig.json`).
   - CI (`.github/workflows/ci.yml`) runs the same two checks on every push. On branch `phase2-hosting-move` it also migrates a throwaway Postgres 18, fails on schema changes without a migration, and builds (P2.08).
   - On branch `phase2-hosting-move`, `pnpm dev` and `pnpm build` run against the Neon `dev` branch (README "Local development"), never Neon `main` (AGENT_RULES.md §6.6). On `main` they still run only inside Figma Make.
@@ -54,6 +55,47 @@
 ## Session log
 
 Newest first. Use the template in AGENT_RULES.md §3.
+
+### 2026-12-05 — Claude Code (Sonnet 5.5) — P2.09
+- **Changed:**
+  - New `src/access/hasRole.ts` (`hasRole`, `userHasRole`, `ROLES`) replaces all eight `isPayloadAdmin` copies, following the PLAN matrix. Admins and operators read `party-rooms` and `audit-logs`; nobody writes either through the API. Party packs: editors and admins edit, operators read. Prompts, stems and media: editors and admins write. Game mechanics: operators and admins update.
+  - `Admins` now has:
+    - a `roles` select (`hasMany`, `saveToJWT`, default `editor`) that only admins can set; the first account always becomes `admin`;
+    - `maxLoginAttempts: 5` and `lockTime: 10 min`;
+    - each user can read and update only their own account (admins: all), and the list is hidden from non-admins;
+    - an admin cannot delete themselves.
+  - Audit: new `src/hooks/audit.ts` `writeAudit()` is the only writer. It runs in the caller's transaction and no longer swallows errors. Deletes, admin creation and role changes are logged. Entries store `actor` and `actorEmail`.
+  - Migration `20261205_073700_roles_audit` adds `admins_roles`, the actor columns, and a trigger that rejects UPDATE, DELETE and TRUNCATE on `audit_logs`. The one exception is the FK nulling `actor_id` when an admin is deleted.
+  - `@payloadcms/email-resend` 4.0.0-beta.11 is added (pinned). It is used when `RESEND_API_KEY` is set, with the sender from the new `EMAIL_FROM` var (`.env.example`, ACCOUNTS).
+  - `/studio` shows rooms and the audit log only to admins and operators; editors get empty panels.
+  - Docs: D-045 (Proposed); new P3.14 (app DB role cannot drop the trigger); ACCOUNTS Resend section.
+- **Commits:** `bbb96e6` docs: claim P2.09; the P2.09 commit and this docs commit.
+- **Verified:**
+  - Typecheck clean. Tests: `Test Files  7 passed (7)`, `Tests  114 passed (114)`, including 4 new `hasRole` tests.
+  - Migration applied to the Neon `dev` branch. The drift check printed "Cancelled." with nothing created.
+  - Raw SQL on dev: `UPDATE` and `DELETE` failed with "audit_logs is append-only"; `TRUNCATE` failed (FK); rows stayed at 4.
+  - REST against `pnpm dev`, 35 of 36 checks PASS:
+    - the first account got `["admin"]`;
+    - editor: cannot create admins, sees only their own account, cannot give themselves admin;
+    - an admin cannot delete themselves;
+    - operator: cannot edit a prompt or create a pack, can read packs and rooms, can update mechanics;
+    - editor: cannot update mechanics, read rooms or read the audit log;
+    - the API cannot create audit entries;
+    - deletes and role changes were logged with actor and email;
+    - after 5 wrong passwords the right one was refused with "This user is locked due to having too many failed login attempts.";
+    - `/studio` returned 200 for all three roles;
+    - deleting admins with audit entries worked and kept `actorEmail`;
+    - an editor gets 404 on `/admin/collections/admins` and 200 on `/admin/account`.
+
+    The one FAIL was the test script comparing JSON key order (Postgres returned `{after, before}`); the values were right.
+  - forgot-password: the server log shows "Email attempted without being configured. To: '<test address>', Subject: 'Reset Your Password'".
+  - Test admins removed. The dev branch now has 0 admins, 0 prompts and 17 audit entries; these are permanent now.
+- **Half-done:**
+  - The acceptance line "a reset email is sent (Resend test mode)" is not checked. It needs the user's Resend account, `RESEND_API_KEY` and `EMAIL_FROM` in `.env.local`. Then run `pnpm dev`, POST `/api/admins/forgot-password` for an account whose email is the Resend account's own address, and check Resend's log.
+  - The create-first-user form still shows Roles = editor, though the hook saves `admin`.
+  - `match-summaries` does not exist yet; P2.10 must give it `read: hasRole('admin', 'operator')`.
+  - Uncommitted files: none after this commit.
+- **Next:** P2.10 on the same branch. The user: the Resend account for P2.09, and review D-045.
 
 ### 2026-12-05 — Claude Code (Sonnet 5.5) — P2.08 acceptance on GitHub
 - **Changed:** nothing in code. At the user's request, pushed `fa67761` on `phase2-hosting-move` and the probe branch `p208-drift-probe` (`222d04b`) to `justjokinglabs-stack/olodoo`. P2.08 marked done.
@@ -251,7 +293,7 @@ Known-bug tests still marked `it.fails` in `src/lib/roomEngine.test.ts`: 7 of 7.
 - [ ] P2.06 — Idempotent seed script
 - [ ] P2.07 — Vercel project, environments and preview databases · needs user
 - [x] P2.08 — CI builds and checks migrations — on branch `phase2-hosting-move`; CI runs 47494074960 (green) and 47494112488 (probe fails the drift check)
-- [ ] P2.09 — Admin login, roles and a tamper-proof audit log — IN PROGRESS (Claude Code (Sonnet 5.5), 2026-12-05)
+- [ ] P2.09 — Admin login, roles and a tamper-proof audit log — BLOCKED: built and verified on branch `phase2-hosting-move` except the reset email through Resend, which needs the user's Resend account and key
 - [ ] P2.10 — Rooms move to a `live_rooms` table
 - [ ] P2.11 — Cut over from Figma Make to Vercel · needs user
 - [ ] P2.12 — Folder boundaries: shared, server, client
@@ -269,7 +311,7 @@ Known-bug tests still marked `it.fails` in `src/lib/roomEngine.test.ts`: 7 of 7.
 - [ ] P2.24 — Decide the open game rules · needs user
 - [ ] P2.25 — Word Chain validation as decided
 
-## Phase 3 — Harden, then launch publicly on the web (0/13)
+## Phase 3 — Harden, then launch publicly on the web (0/14)
 
 - [ ] P3.01 — Decide the launch scope: markets, languages, bots · needs user
 - [ ] P3.02 — Create the launch-operations accounts · needs user
@@ -284,6 +326,7 @@ Known-bug tests still marked `it.fails` in `src/lib/roomEngine.test.ts`: 7 of 7.
 - [ ] P3.11 — Privacy policy, terms and analytics · needs user
 - [ ] P3.12 — Re-check Payload 4 stable before launch · needs user
 - [ ] P3.13 — Public web launch · needs user
+- [ ] P3.14 — A database role that cannot drop the audit trigger
 
 ## Phase 4 — Android and iOS apps (0/13)
 
@@ -313,4 +356,4 @@ Known-bug tests still marked `it.fails` in `src/lib/roomEngine.test.ts`: 7 of 7.
 
 Work found after 2026-11-27 goes here first, then into PLAN.md with the next free ID in its phase (AGENT_RULES.md §3.3). Use one line each: date, who found it, what it is, the file or area, and the proposed phase.
 
-_None yet._
+- 2026-12-05, Claude Code (Sonnet 5.5), P2.09: the app connects to Postgres as the table owner, so it could drop the audit trigger; a separate app role closes that (`src/migrations/20261205_073700_roles_audit.ts`). Added as P3.14.

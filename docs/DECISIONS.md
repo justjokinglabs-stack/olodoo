@@ -972,3 +972,23 @@ All G entries marked "current behaviour" describe the code at commit `86de750`. 
 - **Consequences:** Code, docs and commit author emails are public. Actions on standard runners is free for public repos. P0.07 step 4 no longer commits the export. AGENT_RULES §5.4 and §10.5, README, ACCOUNTS and ARCHITECTURE are updated.
 - **Revisit when:** P0.09 is decided, or the repo moves to an organization.
 - **Links:** D-002, D-024, P0.07, P0.09, P2.06, AGENT_RULES §5.4, §10.5
+
+## D-045 — Roles and the append-only audit log: details beyond the plan
+
+- **Status:** Proposed
+- **Date:** 2026-12-05
+- **Decided by:** agent design in P2.09; not yet reviewed by the user.
+- **Context:** P2.09 gives the access matrix in PLAN.md. Building it raised cases the matrix does not cover.
+- **Decision:**
+  - `hasRole(...roles)` in `src/access/hasRole.ts` only reads `req.user`, so one function serves as collection, global and field access. A user from any collection other than `admins` never has a role.
+  - Admins: everyone can read and update their own account (email, password), and admins can read and update every account. Only admins can create accounts, set `roles` or delete accounts, and an admin cannot delete their own account, so the last admin cannot remove themselves. The Admins list is hidden from editors and operators (`admin.hidden`); they reach their account through the account menu.
+  - The first account, made on `/admin/create-first-user`, is always given `['admin']` by a field hook. The form still shows the Roles field with `editor`, but the hook overrides it.
+  - `party-rooms` can be read by admins and operators, and nobody can create, edit or delete rooms through the API or admin. Rooms change only through the room engine (`overrideAccess`).
+  - All signed-in roles see prompt and stem drafts. Media read stays public (media has no drafts).
+  - Audit writes go through `writeAudit()` in `src/hooks/audit.ts`, in the caller's transaction. The old code swallowed audit errors, but in Postgres a failed statement aborts the transaction anyway. Now a change whose audit entry fails is rolled back with an error.
+  - Deletes of prompts, stems, party packs and admins are logged, and so are admin creation and role changes (before and after). Every entry stores `actor` (relationship to admins), `actorEmail` (text) and the old `actorName`; signed-out writes (the first account, scripts) use `system`.
+  - The trigger blocks `UPDATE`, `DELETE` and `TRUNCATE` on `audit_logs`, with one exception: an `UPDATE` that only sets `actor_id` to NULL. That is what the foreign key does when an admin is deleted; `actorEmail` still names them. The versions copy `_audit_logs_v` is not protected, because nothing reads it.
+  - The Resend adapter is used only when `RESEND_API_KEY` is set. The sender comes from a new `EMAIL_FROM` env var, because no production domain exists yet (D-029). Without the key, Payload writes emails to the server log.
+- **Consequences:** Audit entries written on any database are permanent, including test entries on the Neon `dev` branch. The app's database role owns the table and could still drop the trigger (P3.14).
+- **Revisit when:** P2.22 (content editing in the admin), P3.14, or a fourth role is needed.
+- **Links:** P2.09, P3.14, D-014, D-016, D-029, `src/migrations/20261205_073700_roles_audit.ts`

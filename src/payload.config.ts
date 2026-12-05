@@ -1,7 +1,9 @@
 import path from 'path'
-import { buildFigmaConfig } from '@payloadcms/figma'
-import { mcpPlugin } from '@payloadcms/plugin-mcp'
+import { postgresAdapter } from '@payloadcms/db-postgres'
+import { lexicalEditor } from '@payloadcms/richtext-lexical'
+import { vercelBlobStorage } from '@payloadcms/storage-vercel-blob'
 import { en as adminLanguage } from '@payloadcms/translations/languages/en'
+import { buildConfig } from 'payload'
 import { fileURLToPath } from 'url'
 import { Admins } from './collections/Admins'
 import { AuditLogs } from './collections/AuditLogs'
@@ -17,7 +19,8 @@ import { GameMechanics } from './globals/GameMechanics'
 const filename = fileURLToPath(import.meta.url)
 const dirname = path.dirname(filename)
 
-export default buildFigmaConfig({
+// D-007: our own Postgres (Neon, D-039) and Vercel Blob replace buildFigmaConfig().
+export default buildConfig({
   admin: {
     user: Admins.slug,
     constrainWidth: true,
@@ -56,6 +59,23 @@ export default buildFigmaConfig({
     fallback: true,
     defaultLocale: 'en',
   },
-  plugins: [mcpPlugin({})],
-  figma: {},
+  // Payload refuses to start with an empty secret, so a missing env var fails closed.
+  secret: process.env.PAYLOAD_SECRET ?? '',
+  db: postgresAdapter({
+    pool: { connectionString: process.env.DATABASE_URL },
+    idType: 'uuid',
+    // Schema changes go through committed migrations only (P2.03), never dev push.
+    push: false,
+    migrationDir: path.resolve(dirname, 'migrations'),
+  }),
+  editor: lexicalEditor(),
+  graphQL: { disable: true },
+  // Payload 4 takes storage adapters under `storage`, not `plugins`.
+  storage: [
+    vercelBlobStorage({
+      // Media is publicly readable, so serve straight from the Blob CDN instead of proxying through Payload.
+      collections: { media: { disablePayloadAccessControl: true } },
+      token: process.env.BLOB_READ_WRITE_TOKEN,
+    }),
+  ],
 })

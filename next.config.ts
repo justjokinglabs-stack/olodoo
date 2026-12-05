@@ -32,8 +32,8 @@ const nextConfig: NextConfig = {
   },
   output: 'standalone',
   images: {
-    loader: 'custom',
-    loaderFile: './figma-image-loader.ts',
+    // Media is served from Vercel Blob (P2.02); Next's default loader optimizes it.
+    remotePatterns: [{ protocol: 'https', hostname: '*.public.blob.vercel-storage.com' }],
   },
   // `next dev` serves the Make preview at a per-sandbox cross-origin host. Next
   // blocks its dev resources (`/_next/*`, HMR WebSocket, internal endpoints)

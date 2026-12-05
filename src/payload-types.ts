@@ -236,11 +236,6 @@ export interface AdminAuthOperations {
  */
 export interface Admin {
   id: string;
-  figmaHandle?: string | null;
-  figmaImageUrl?: string | null;
-  userGroups?: string[] | null;
-  makePermission?: ('view' | 'edit') | null;
-  email?: string | null;
   createdBy?: {
     relationTo: 'admins';
     value: string | Admin;
@@ -251,6 +246,35 @@ export interface Admin {
   } | null;
   updatedAt: string;
   createdAt: string;
+  email: string;
+  resetPasswordToken?: string | null;
+  resetPasswordExpiration?: string | null;
+  salt?: string | null;
+  hash?: string | null;
+  resetPasswordRequestedAt?: string | null;
+  loginAttempts?: number | null;
+  lockUntil?: string | null;
+  sessions?:
+    | {
+        id: string;
+        createdAt?: string | null;
+        expiresAt: string;
+        refreshCount?: number | null;
+        refreshedAt?: string | null;
+        label?: string | null;
+        type?: string | null;
+        metadata?:
+          | {
+              [k: string]: unknown;
+            }
+          | unknown[]
+          | string
+          | number
+          | boolean
+          | null;
+      }[]
+    | null;
+  password?: string | null;
   collection: 'admins';
 }
 /**
@@ -649,15 +673,30 @@ export interface PayloadLlmInstruction {
  * via the `definition` "admins_select".
  */
 export interface AdminsSelect<T extends boolean = true> {
-  figmaHandle?: T;
-  figmaImageUrl?: T;
-  userGroups?: T;
-  makePermission?: T;
-  email?: T;
   createdBy?: T;
   updatedBy?: T;
   updatedAt?: T;
   createdAt?: T;
+  email?: T;
+  resetPasswordToken?: T;
+  resetPasswordExpiration?: T;
+  salt?: T;
+  hash?: T;
+  resetPasswordRequestedAt?: T;
+  loginAttempts?: T;
+  lockUntil?: T;
+  sessions?:
+    | T
+    | {
+        id?: T;
+        createdAt?: T;
+        expiresAt?: T;
+        refreshCount?: T;
+        refreshedAt?: T;
+        label?: T;
+        type?: T;
+        metadata?: T;
+      };
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema
@@ -903,7 +942,13 @@ export interface PayloadLlmInstructionsSelect<T extends boolean = true> {
 export interface GameMechanic {
   id: string;
   quickFireSeconds: number;
+  /**
+   * Not used by the game yet (see PLAN.md P2.24)
+   */
   socialSkillsSeconds: number;
+  /**
+   * Not used by the game yet (see PLAN.md P2.24)
+   */
   multiAnswerSeconds: number;
   bluffInputSeconds: number;
   hivemindSeconds: number;
@@ -913,8 +958,14 @@ export interface GameMechanic {
   maxPartyDevices: number;
   juryConsensusMode: 'majority' | 'two_votes' | 'host_override';
   enableOnScreenTimer?: boolean | null;
+  /**
+   * Not used by the game yet (see PLAN.md P2.24)
+   */
   enableForfeitRandomizer?: boolean | null;
   enableAudioHaptics?: boolean | null;
+  /**
+   * Not used by the game yet (see PLAN.md P2.24)
+   */
   strictSafePlayMode?: boolean | null;
   safeForfeits?:
     | {

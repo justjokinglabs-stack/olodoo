@@ -116,7 +116,7 @@ export function PartyLab({ catalog }: { catalog: PublicCatalog }) {
   const stageNames = ['Tobi', 'Sarah', 'Kwame', 'Maya']
 
   return (
-    <div className={`showcase-canvas ${experience === 'linkedStage' ? 'multi-stage' : ''}`}>
+    <div className="showcase-canvas lab-canvas">
       <div className="experience-switch">
         <button
           type="button"

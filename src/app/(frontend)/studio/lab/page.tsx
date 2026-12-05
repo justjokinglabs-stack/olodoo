@@ -1,6 +1,7 @@
 import { headers } from 'next/headers'
 import { redirect } from 'next/navigation'
 import { PartyLab } from '../_components/PartyLab'
+import './lab.css'
 import { getPublicCatalog } from '@/lib/catalog'
 import { getPayloadClient } from '@/lib/payload'
 

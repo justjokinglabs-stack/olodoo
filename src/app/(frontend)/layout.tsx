@@ -1,5 +1,5 @@
 import React from "react"
-import type { Metadata } from "next"
+import type { Metadata, Viewport } from "next"
 import { Archivo_Black, Plus_Jakarta_Sans, Space_Mono } from "next/font/google"
 import "./styles.css"
 
@@ -31,8 +31,13 @@ export const metadata: Metadata = {
   description,
   // Kept out of search engines until the public launch (phase 3), as before the move.
   robots: { follow: false, index: false },
-  icons: { icon: "/favicon.svg" },
   openGraph: { title, description },
+}
+
+// viewport-fit=cover lets the game fill the notch area; the shell pads it with safe-area insets (P2.18).
+export const viewport: Viewport = {
+  viewportFit: "cover",
+  themeColor: "#120b24",
 }
 
 export default function RootLayout({
@@ -48,7 +53,7 @@ export default function RootLayout({
     >
       <body
         suppressHydrationWarning
-        className="min-h-screen bg-[#08060d] text-[#fdfbff] antialiased"
+        className="min-h-dvh bg-[#08060d] text-ghost antialiased"
       >
         <div id="root" tabIndex={-1}>
           {children}

@@ -827,7 +827,7 @@ export function PlayerDeviceFrame({
           />
         )}
 
-        <div className="device-home" />
+        {compactStage && <div className="device-home" />}
       </div>
 
       {rulesOpen && <RulesDrawer close={() => setRulesOpen(false)} />}
@@ -901,7 +901,6 @@ export function HomeScreen() {
           onPlay={() => window.location.assign('/play')}
           onJoin={() => window.location.assign('/join')}
         />
-        <div className="device-home" />
       </div>
       {rulesOpen && <RulesDrawer close={() => setRulesOpen(false)} />}
     </div>

@@ -12,6 +12,23 @@ export type ArcadeSfxKind =
   | 'victory'
 
 let sharedCtx: AudioContext | null = null
+// iOS starts Web Audio only inside a tap. The first tap anywhere unlocks it, and until then
+// sounds are skipped, so a poll result never makes a context iOS keeps silent (P2.18).
+let unlocked = false
+if (typeof window !== 'undefined') {
+  const unlock = () => {
+    unlocked = true
+    const ctx = getAudioContext()
+    if (ctx) {
+      const silent = ctx.createBufferSource()
+      silent.buffer = ctx.createBuffer(1, 1, 22050)
+      silent.connect(ctx.destination)
+      silent.start(0)
+    }
+    for (const type of ['touchend', 'click', 'keydown']) window.removeEventListener(type, unlock, true)
+  }
+  for (const type of ['touchend', 'click', 'keydown']) window.addEventListener(type, unlock, true)
+}
 
 function getAudioContext(): AudioContext | null {
   if (typeof window === 'undefined') return null
@@ -49,7 +66,7 @@ export function playArcadeSfx(
   else if (kind === 'bomb_catch') triggerHaptic([60, 35, 70], enabled)
   else if (kind === 'victory') triggerHaptic([40, 30, 40, 30, 90], enabled)
 
-  if (options?.muted) return
+  if (options?.muted || !unlocked) return
   const ctx = getAudioContext()
   if (!ctx) return
 

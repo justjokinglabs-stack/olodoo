@@ -540,6 +540,11 @@ export function LinkedRoomScreen({
               WATCHING {room.forfeit.failingNames.join(', ').toUpperCase()} PERFORM FORFEIT...
             </div>
           )}
+          {seatCan(room, 'RETURN_TO_LOBBY') && (
+            <button type="button" className="skip-link" onClick={() => onAction('RETURN_TO_LOBBY')}>
+              Back to lobby (switch game)
+            </button>
+          )}
         </div>
       </div>
     )

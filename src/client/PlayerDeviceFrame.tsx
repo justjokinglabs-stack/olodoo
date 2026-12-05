@@ -1054,6 +1054,7 @@ function PromptSetupScreen({
     CATEGORY_META.map((c) => c.name),
   )
   const [panic, setPanic] = useState(defaultTimed)
+  const deckSize = prompts.filter((p) => selected.includes(p.category)).length
 
   const toggle = (name: PromptCategory) => {
     setSelected(
@@ -1142,10 +1143,17 @@ function PromptSetupScreen({
             <small>NO TIMER</small>
           </button>
         </div>
+        {deckSize === 0 && (
+          <div className="party-error-pill" role="status">
+            {prompts.length === 0
+              ? 'NO PROMPT CARDS ARE LIVE YET — PLAY WORD CHAIN FOR NOW!'
+              : 'NO CARDS IN THESE CATEGORIES — PICK ANOTHER ONE.'}
+          </div>
+        )}
         <ArcadeButton
           tone="teal"
-          disabled={selected.length === 0}
-          onClick={() => selected.length > 0 && onStart(selected, panic)}
+          disabled={deckSize === 0}
+          onClick={() => deckSize > 0 && onStart(selected, panic)}
           className="sticky-cta"
         >
           START PROMPT DECK <Icon name="cards" size={16} />

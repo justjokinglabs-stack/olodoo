@@ -121,6 +121,7 @@
   - Push only when the user asks, every time.
 - **Consequences:** Check `git config user.email` (repo-local) before committing. Never write a token into the repo, docs or logs. Making the repo public would expose secret answers (needs the user's OK, and the seeds must leave first).
 - **Revisit when:** The repo moves to a GitHub organization, or the seed files stop holding secrets.
+- **Amended by:** D-044 (remote, visibility and push account). The commit email is unchanged.
 - **Links:** [ACCOUNTS.md](ACCOUNTS.md) (GitHub accounts), [AGENT_RULES.md](AGENT_RULES.md) sections 9 and 10
 
 ## D-003 — Toolchain pinned: Node 24.22.3, pnpm 10.34.3
@@ -370,6 +371,7 @@
 - **Decision:** A read-only export script writes `seed/*.json` for prompts, stems, party packs and game settings (skips rooms and admins; archives audit logs separately). An idempotent seed script upserts by `code` / `letters` with `context: { disableRevalidate: true, skipAudit: true }`. The export runs early in phase 1, before other risky work.
 - **Consequences:** Seed files hold secret answers, so the repo stays private (D-002). The seed files become the content backup until Neon backups exist.
 - **Revisit when:** Content moves fully into the new database and backups (D-026) are proven.
+- **Amended by:** D-044. The repo is public, so seed files with secret answers are not committed; P0.09 decides where they live.
 - **Links:** [ARCHITECTURE.md](ARCHITECTURE.md) "Moving the content out of Figma", [PLAN.md](PLAN.md) phase 1
 
 ## D-025 — Abuse controls: token-first rate limits, BotID, CSP
@@ -955,3 +957,18 @@ All G entries marked "current behaviour" describe the code at commit `86de750`. 
 - **Consequences:** Rows written outside Payload with no `_status` default to `draft` and stay hidden from the game. Audit logs record draft saves too.
 - **Revisit when:** P2.22 moves content editing to the admin, or P2.23 trims `/studio`.
 - **Links:** P2.05, D-014, D-016, `src/migrations/20261205_065749_drafts.ts`
+
+## D-044 — Repo moves to the public justjokinglabs-stack/olodoo
+
+- **Status:** Accepted
+- **Date:** 2026-12-05
+- **Decided by:** the user, in chat on 2026-12-05: gave the remote `https://github.com/justjokinglabs-stack/olodoo.git`, chose "Keep it public" after being told the rules required a private repo, and chose to push as `justjokinglabs-stack`.
+- **Context:** D-002 kept the repo private at `Mupesa/Olodo` so seed files could hold secret answers (D-024). The project's cloud services use the lab account.
+- **Decision:**
+  - `origin` is `github.com/justjokinglabs-stack/olodoo`, which is public. The old remote is kept as `mupesa` and not pushed to.
+  - Pushes use a repo-local credential helper that takes the `justjokinglabs-stack` token from `gh`. The machine's global git config and active gh account are left alone.
+  - `main` and `phase2-hosting-move` were pushed on 2026-12-05. The history was scanned first: no secrets, and only `.env.example` (names only) among env files.
+  - Secret answers are never committed. `/seed/` is git-ignored, and P0.09 decides where the content export lives.
+- **Consequences:** Code, docs and commit author emails are public. Actions on standard runners is free for public repos. P0.07 step 4 no longer commits the export. AGENT_RULES §5.4 and §10.5, README, ACCOUNTS and ARCHITECTURE are updated.
+- **Revisit when:** P0.09 is decided, or the repo moves to an organization.
+- **Links:** D-002, D-024, P0.07, P0.09, P2.06, AGENT_RULES §5.4, §10.5

@@ -17,11 +17,12 @@ Prices are list prices in USD, excluding tax, checked on **2026-11-27** unless a
 
 | Account | Purpose | Needed by | Owner | Cost | Status |
 | --- | --- | --- | --- | --- | --- |
-| GitHub `Mupesa` | Owns the private repo `Mupesa/Olodo`; CI; mobile release secrets | Now | The user (GitHub user `Mupesa`) | Free plan; Actions allowance $12/month, then per minute | Exists |
-| GitHub `anesumupesa-beep` | The machine's default `gh` login | Not needed | The user | Free | Exists (no repo access; do not use for this repo) |
+| GitHub `justjokinglabs-stack` | Owns the public repo `justjokinglabs-stack/olodoo` (`origin`, D-044); CI; mobile release secrets | Now | The user (lab account) | Free plan; Actions on standard runners is free for public repos | Exists |
+| GitHub `Mupesa` | Owns the old private repo `Mupesa/Olodo` (remote `mupesa`, no longer pushed to, D-044) | Not needed | The user (GitHub user `Mupesa`) | Free plan | Exists |
+| GitHub `anesumupesa-beep` | The machine's default `gh` login | Not needed | The user | Free | Exists (no push access; do not use for this repo) |
 | Figma (Make) | Hosts the app today; owns the Make file and the only copy of the content database | Now, until the hosting move (D-007) | Owner email | Existing plan (not checked) | Exists |
 | Password manager | Holds account logins, 2FA recovery codes, signing keys | Phase 1 (before any new account) | The user | Not checked | To choose |
-| Vercel (Pro team) | Hosting, Blob, Firewall, Schedules, previews | Phase 2 start (D-007) | The user; sign in with GitHub `Mupesa`; billing to owner email | $20/month platform fee (1 deploying seat, $20 usage credit) | To create (after D-007 is approved) |
+| Vercel (Pro team) | Hosting, Blob, Firewall, Schedules, previews | Phase 2 start (D-007) | The user; sign in with GitHub `justjokinglabs-stack`; billing to owner email | $20/month platform fee (1 deploying seat, $20 usage credit) | To create (after D-007 is approved) |
 | Neon Postgres | Payload content and `live_rooms`; a branch per preview | Phase 2 start | Through Vercel (no separate login) | Launch: usage-based, no minimum | Created 2026-12-05 (direct account, Free plan; see below) |
 | Vercel Blob | Media uploads | Phase 2 start | Inside the Vercel team | Usage-based; under $1/month expected | To create |
 | Domain registrar + DNS | Production URL, QR codes, app links, email | Phase 2 (before Resend); no domain chosen yet (D-029) | Owner email | Varies by name; one free first-year domain with paid Vercel Pro on eligible TLDs | To create |
@@ -44,7 +45,7 @@ Prices are list prices in USD, excluding tax, checked on **2026-11-27** unless a
 | --- | --- | --- |
 | App runtime secrets on Figma Make (now) | Figma Make's environment-variable card flow. Payload/Figma platform variables are platform-owned: never read, copy or replace them. | Platform-owned; no app secrets yet |
 | App runtime secrets after the move | Vercel project env vars, per environment (Production, Preview, Development), marked **Sensitive**, added with `vercel env add` or the dashboard. Use a different `PAYLOAD_SECRET` for Production and Preview. | `DATABASE_URL`, `DATABASE_URL_UNPOOLED`, `PAYLOAD_SECRET`, `BLOB_READ_WRITE_TOKEN`, `RESEND_API_KEY`, `SENTRY_AUTH_TOKEN`, `CRON_SECRET` |
-| CI and release secrets | GitHub Actions secrets on `Mupesa/Olodo` (Settings, Secrets and variables, Actions) | `APP_STORE_CONNECT_API_KEY_ID`, `APP_STORE_CONNECT_API_ISSUER_ID`, `APP_STORE_CONNECT_API_KEY_P8`, `PLAY_SERVICE_ACCOUNT_JSON`, `ANDROID_UPLOAD_KEYSTORE_BASE64`, `ANDROID_UPLOAD_KEYSTORE_PASSWORD`, `ANDROID_UPLOAD_KEY_ALIAS`, `ANDROID_UPLOAD_KEY_PASSWORD`, `SENTRY_AUTH_TOKEN` |
+| CI and release secrets | GitHub Actions secrets on `justjokinglabs-stack/olodoo` (Settings, Secrets and variables, Actions) | `APP_STORE_CONNECT_API_KEY_ID`, `APP_STORE_CONNECT_API_ISSUER_ID`, `APP_STORE_CONNECT_API_KEY_P8`, `PLAY_SERVICE_ACCOUNT_JSON`, `ANDROID_UPLOAD_KEYSTORE_BASE64`, `ANDROID_UPLOAD_KEYSTORE_PASSWORD`, `ANDROID_UPLOAD_KEY_ALIAS`, `ANDROID_UPLOAD_KEY_PASSWORD`, `SENTRY_AUTH_TOKEN` |
 | Things only a human needs | The password manager | Account passwords, 2FA recovery codes, the Android upload keystore file and its passwords, a backup of the App Store Connect `.p8` key |
 | Local development | A git-ignored `.env` file. Commit only `.env.example` with names and no values (needs a `!.env.example` exception in `.gitignore`). | Same names as Vercel |
 
@@ -53,8 +54,16 @@ Prices are list prices in USD, excluding tax, checked on **2026-11-27** unless a
 
 ---
 
+## GitHub `justjokinglabs-stack`
+
+- **For:** Owns `github.com/justjokinglabs-stack/olodoo` (public, D-044), the `origin` remote since 2026-12-05. Runs CI (`.github/workflows/ci.yml`). Will hold the mobile release secrets and authorize the Vercel GitHub integration.
+- **Status:** Exists. Signed in to `gh` on this machine with the `workflow` scope (2026-12-05).
+- **Credentials:** Pushing from this machine uses a repo-local credential helper that reads the `justjokinglabs-stack` token from `gh` (D-044). The token is never written anywhere. For `gh` commands on this repo, that account must be active or set `GH_TOKEN` from `gh auth token --user justjokinglabs-stack` in the same command.
+- **Gotchas:** The repo is public: never commit secrets or the content export with its secret answers (P0.09). Commit author emails are public.
+
 ## GitHub `Mupesa`
 
+- **Since 2026-12-05:** replaced by `justjokinglabs-stack/olodoo` (D-044). Kept as the remote `mupesa`; not pushed to. The rest of this section is history.
 - **For:** Owns `github.com/Mupesa/Olodo` (private since 2026-11-27, D-002). Runs CI (`.github/workflows/ci.yml`). Will hold the mobile release secrets and authorize the Vercel GitHub integration.
 - **Plan:** GitHub Free. Private repos get a monthly Actions allowance of $12; Linux 2-core minutes cost $0.006, macOS minutes $0.062, about ten times more ([GitHub Actions billing](https://docs.github.com/en/billing/concepts/product-billing/github-actions), checked 2026-11-27).
 - **Status:** Exists.
@@ -90,11 +99,11 @@ Prices are list prices in USD, excluding tax, checked on **2026-11-27** unless a
 
 - **For:** Hosting the Next.js app, preview deployments per pull request, Vercel Blob, Firewall rate limits, BotID, Schedules (cron), Observability (D-007, D-025, D-026).
 - **Plan:** **Pro.** Hobby is not suitable for a public game launch: Vercel's terms limit Hobby to "personal or non-commercial use" and do not define commercial use ([Terms of Service](https://vercel.com/legal/terms), section 4, last updated 2026-10-19, checked 2026-11-27). Pro costs a $20/month platform fee that includes 1 deploying seat and $20 of monthly usage credit; each extra deploying seat is $20/month; Viewer seats are free ([Pro plan docs](https://vercel.com/docs/plans/pro-plan), last updated 2026-09-15, checked 2026-11-27).
-- **Owner:** The user. Sign in with GitHub `Mupesa` so the Git integration can see the repo; billing email = owner email.
+- **Owner:** The user. Sign in with GitHub `justjokinglabs-stack` so the Git integration can see the repo; billing email = owner email.
 - **Status:** To create, after the user approves D-007.
 - **Human steps:**
   1. Create a Vercel account and a Pro team (enter the card; agents never do this).
-  2. Import `Mupesa/Olodo`; grant the GitHub app access to that repo only.
+  2. Import `justjokinglabs-stack/olodoo`; grant the GitHub app access to that repo only.
   3. Turn **off** "Automatically add private repository committers as Developers" (Settings, Members), or each new commit author becomes a $20/month seat ([Pro plan docs](https://vercel.com/docs/plans/pro-plan)).
   4. Set a spend alert lower than the default $200 (Settings, Billing, Spend Management).
   5. Turn on Deployment Protection (Vercel Authentication) for previews, or preview `/admin` pages are public. Password Protection is a $20/month add-on and is not needed.

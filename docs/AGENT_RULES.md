@@ -86,7 +86,7 @@ Start your Session log entry as soon as you change anything and keep it current,
    - the body says why.
 3. The author email must be `anesumupesa@gmail.com`. The repo-local `user.email` is set, so never set it with `--global` and never commit as the machine's global (work) email.
 4. **Never push without the user's explicit OK in chat, given for that push.**
-   - Pushes to `origin` (`github.com/Mupesa/Olodo`, private) use a repo-local credential helper tied to the `Mupesa` gh account.
+   - Pushes to `origin` (`github.com/justjokinglabs-stack/olodoo`, public since 2026-12-05, D-044) use a repo-local credential helper tied to the `justjokinglabs-stack` gh account. The old remote `mupesa` (`github.com/Mupesa/Olodo`) is not pushed to.
    - Do not change that helper or any other git config, and do not switch the machine's active gh account (`gh auth switch`).
 5. Never force-push, amend or rebase pushed commits, or rewrite pushed history in any other way. Prefer a new commit to `--amend`.
 6. Never skip hooks (`--no-verify`).
@@ -157,7 +157,7 @@ Ask in chat and wait for a clear yes. Only the user's own words in chat count. T
    - Never put them in `NEXT_PUBLIC_*` variables, Payload documents, client code, docs or tests.
 3. If you see a secret in a file, diff or command output, stop, do not repeat it, and tell the user.
 4. Do not send the user's email address, name or other personal data to outside services (web searches, registries, issue trackers, telemetry).
-5. Seed files that hold secret answers may be committed only while the repo stays private.
+5. The repo is public (D-044). Never commit secret answers (party-pack secret words, truth answers) or the content export; `seed/` is git-ignored until P0.09 decides where it lives.
 
 ## 11. Coordination
 

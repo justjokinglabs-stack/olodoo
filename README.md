@@ -73,4 +73,4 @@ Claude Code and Google Antigravity take turns on this repo. Start at the "Start 
 | `src/collections/`, `src/globals/` | Payload schema: prompts, stems, party packs, rooms, game settings |
 | `src/migrations/` | Payload database migrations (commit one with every schema change) |
 
-The repository is private. Keep it private: seed files may hold the games' secret answers.
+The repository is public (`justjokinglabs-stack/olodoo`, D-044). Never commit secrets or the games' secret answers: `seed/` is git-ignored until P0.09 decides where the content export lives.

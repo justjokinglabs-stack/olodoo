@@ -170,7 +170,7 @@ Payload stays the content system for prompts, stems, party packs and game settin
 
 - A read-only export script writes `seed/*.json` for prompts, stems, packs and game settings. It skips rooms and admins, and archives audit logs separately. An idempotent seed script upserts it into any database (by `code` / `letters`), with `context: { disableRevalidate: true, skipAudit: true }`.
 - **Do the export early:** Figma's database holds the only copy of the content, with no backup.
-- The repo `Mupesa/Olodo` was made private on 2026-11-27, so seed files with secret answers can be committed. Keep it private.
+- The repo is public at `justjokinglabs-stack/olodoo` since 2026-12-05 (D-044), so seed files with secret answers must not be committed. P0.09 decides where they live.
 
 ## Hosting, environments and operations
 
@@ -309,7 +309,7 @@ Capacitor 8 needs Node 22 or newer, Xcode 26 or newer, iOS 15 or newer, and Andr
 
 The order follows the production roadmap with one change: the hosting move becomes the first step of phase 2 instead of phase 3. The detailed, ID'd task list is [PLAN.md](PLAN.md).
 
-1. **Phase 1, on Figma Make.** Export the content to seed files (repo is already private).
+1. **Phase 1, on Figma Make.** Export the content to seed files, kept out of the public repo (P0.09).
 2. Engine and API fixes: per-action rules (who, which phase, alive players only); compare-and-set writes and `clientActionId` replay; a saved heartbeat, room expiry; a shuffled deck per room, random Fib & Flame option IDs.
 3. Lock down data: secrets out of the public catalog; party packs and audit logs server-only; tokens in the `Authorization` header; no public room list; TV viewer tokens; Ops Studio behind login at `/studio`.
 4. **Phase 2 starts with the move:** Payload `buildConfig` on Neon with Blob and its own admin login; local development on Docker Postgres; a Vercel project with preview databases and migrations in the build.

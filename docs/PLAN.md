@@ -132,7 +132,7 @@ Olodo Uprising is a phone party game, with Pass & Play on one phone and Linked P
 
    Download every file listed under `url` in the media response into `seed/media/`. Images go through Git LFS by `.gitattributes`.
 3. In every collection file, check that `totalDocs` equals the length of `docs`. If it does not, raise `limit` and save again.
-4. Copy the files into this repo. The repo is private, so secret answers may be committed (AGENT_RULES.md §10.5). Then commit `seed: export content from Figma (<date>)`.
+4. Copy the files into this repo's git-ignored `seed/` folder and keep a backup copy outside the repo. The repo is public (D-044), so do not commit them until P0.09 decides where secret answers live.
 5. Write the counts for each file in the CHECKLIST Session log.
 **Acceptance:**
 - `seed/` holds the files above.
@@ -151,6 +151,17 @@ Olodo Uprising is a phone party game, with Pass & Play on one phone and Linked P
 2. Record Accepted or Rejected in DECISIONS.md and in the CHECKLIST Session log.
 3. If Rejected, mark P2.01–P2.11 BLOCKED in CHECKLIST.md, and add replacement "stay on Figma" tasks at the end of phase 2. ARCHITECTURE "While still on Figma Make" describes that path.
 **Acceptance:** D-007 shows status Accepted or Rejected, dated.
+**Depends on:** none
+**Size:** S
+**Needs user?** yes (decision)
+
+### P0.09 — Decide where secret answers live now that the repo is public
+**Why:** the repo became public on 2026-12-05 (D-044). The content export (P0.07) holds party-pack secret words and truth answers, and the seed script (P2.06) needs them, but they must not be committed.
+**Files/areas:** `docs/DECISIONS.md` (D-024, D-044), `.gitignore` (`/seed/`), P0.07, P2.06
+**Steps:**
+1. The user picks one: a separate private repo for `seed/` (for example `justjokinglabs-stack/olodoo-content`); seed files kept only outside git, with an encrypted backup; or commit everything except the secret fields and load those from a private store.
+2. Record the choice in DECISIONS.md, then update P0.07 step 4 and P2.06.
+**Acceptance:** a dated decision names where the secret answers live and how P2.06 reads them. Nothing secret is in the public repo's history.
 **Depends on:** none
 **Size:** S
 **Needs user?** yes (decision)

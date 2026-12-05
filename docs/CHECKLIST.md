@@ -21,7 +21,8 @@
   - For agents: P2.09 (admin login, roles, audit log) on branch `phase2-hosting-move`. P2.08 is done locally and waits on a push. Their dependency P2.03 is done apart from the untested Docker path. P2.06 waits on P0.07. Nothing left in phase 1 needs no user input.
   - For the user: P0.07 first, then say how code reaches the Figma Make file (P1.21 needs it).
 - **Waiting on the user:**
-  1. **P0.07: export the content out of Figma's database. Urgent: it is the only copy, with no backup.** Done from inside Figma Make by the account owner.
+  1. **P0.07: export the content out of Figma's database. Urgent: it is the only copy, with no backup.** Done from inside Figma Make by the account owner. The repo is now public: keep the export in the git-ignored `seed/` folder plus a backup outside the repo, and do not commit it.
+     - P0.09: decide where the secret answers live (a private repo, outside git with an encrypted backup, or secret fields kept apart).
   2. ~~P0.08~~: done. The user accepted D-007 on 2026-12-05.
   3. Review the phase 1 decisions marked Proposed (D-031–D-036, G-021, G-022) and accept or change them; G-003 (strike limit 1–5) and P1.27 (stem statistics) need a choice.
   4. Say how code moves from this repo into the Figma Make file. P1.21 needs it, and no doc records it yet.
@@ -39,7 +40,7 @@
   - Deploying phase 1 breaks seats in rooms live at that moment (old plaintext secrets never match the new hashes, and rooms without `lastActionAt` expire). Publish between games (D-032, D-034).
   - Phase 1 route handlers were only typechecked and run through Vitest with Payload mocked; the first real run is the Figma preview (P1.21).
   - Payload 4 is in beta: `4.0.0-beta.11` is pinned and beta.12 exists. `payload` and every `@payloadcms/*` package must move together (D-008).
-  - Once seed files with secret answers are committed (P0.07), the repo must stay private.
+  - The repo is public since 2026-12-05 (D-044). The content export (P0.07) holds secret answers and must never be committed; `/seed/` is git-ignored until P0.09 decides where it lives.
   - `.gitattributes` sends images, fonts and archives through Git LFS. No LFS files are tracked yet, but the PWA and app icons will be (P2.18, P4.05), so Vercel and GitHub Actions need LFS turned on.
   - Apple guideline 4.2 ("website wrapper") could lead to rejection in phase 4. Nigerian carriers put many users behind one IP (CGNAT), which makes IP-based rate limits risky (P3.03).
 - **How to verify the repo is healthy:**
@@ -54,6 +55,20 @@
 ## Session log
 
 Newest first. Use the template in AGENT_RULES.md §3.
+
+### 2026-12-05 — Claude Code (Sonnet 5.5) — repo move to justjokinglabs-stack/olodoo (D-044)
+- **Changed:**
+  - At the user's request, `origin` is `https://github.com/justjokinglabs-stack/olodoo.git` (public, the user's choice after a warning). The old remote is kept as `mupesa`.
+  - The repo-local credential helper now reads the `justjokinglabs-stack` token. The user signed that account in to `gh` with the `workflow` scope.
+  - Pushed `main` (`21f5f52`) and `phase2-hosting-move` (`d35a7ac`).
+  - `/seed/` is git-ignored. AGENT_RULES §5.4 and §10.5, README, ACCOUNTS, ARCHITECTURE and PLAN P0.07 step 4 are updated. D-044 recorded; D-002 and D-024 marked amended. New task P0.09.
+- **Commits:** the docs commit with this entry, on the branch (not pushed yet). `main` keeps the old private-repo wording until the branch merge (D-040).
+- **Verified:**
+  - Before the push, `git log -G` over both branches found no tokens, keys or database URLs with passwords. The only env file ever added is `.env.example`, names only.
+  - `git ls-remote origin` lists both branches. CI on `main` passed (run 47493727565).
+  - `seed/` shows as ignored in `git status --ignored`.
+- **Half-done:** P2.08's CI run on `phase2-hosting-move` (see that task's entry).
+- **Next:** the user decides P0.09 before committing any export.
 
 ### 2026-12-05 — Claude Code (Sonnet 5.5) — P2.08
 - **Changed:** `.github/workflows/ci.yml` gets a `postgres:18` service, the database URLs and a `PAYLOAD_SECRET` made per run with `openssl rand` (masked). After typecheck and tests it runs `pnpm payload migrate`, a drift check, then `pnpm build`, with a 20-minute job timeout. The drift check runs `payload migrate:create drift-check --skip-empty` and fails if `git status --porcelain -- src/migrations` is not empty. The wrong `shortcut:` comment (build "in phase 3") is gone. A local branch `p208-drift-probe` adds one optional prompt field with no migration, for the acceptance run.
@@ -168,7 +183,7 @@ Newest first. Use the template in AGENT_RULES.md §3.
   - User: P0.07 (urgent), P0.08, then the P0.06 review.
   - Agents: P1.03.
 
-## Phase 0 — Foundation (7/8)
+## Phase 0 — Foundation (7/9)
 
 - [x] P0.01 — Git repo, LF line endings, private remote (`716b119`; private since 2026-11-27)
 - [x] P0.02 — Pin the toolchain (`.mise.toml` and `ci.yml`: Node 24.22.3, pnpm 10.34.3)
@@ -178,6 +193,7 @@ Newest first. Use the template in AGENT_RULES.md §3.
 - [x] P0.06 — Agent doc set · needs user
 - [ ] P0.07 — Export content out of Figma's database · needs user
 - [x] P0.08 — Decide the hosting move (D-007) · needs user
+- [ ] P0.09 — Decide where secret answers live now that the repo is public · needs user
 
 ## Phase 1 — Fix the launch blockers (on Figma Make) (10/27)
 

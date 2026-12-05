@@ -294,7 +294,7 @@ Known-bug tests still marked `it.fails` in `src/lib/roomEngine.test.ts`: 7 of 7.
 - [ ] P2.07 — Vercel project, environments and preview databases · needs user
 - [x] P2.08 — CI builds and checks migrations — on branch `phase2-hosting-move`; CI runs 47494074960 (green) and 47494112488 (probe fails the drift check)
 - [ ] P2.09 — Admin login, roles and a tamper-proof audit log — BLOCKED: built and verified on branch `phase2-hosting-move` except the reset email through Resend, which needs the user's Resend account and key
-- [ ] P2.10 — Rooms move to a `live_rooms` table
+- [ ] P2.10 — Rooms move to a `live_rooms` table — IN PROGRESS (Claude Code (Sonnet 5.5), 2026-12-05)
 - [ ] P2.11 — Cut over from Figma Make to Vercel · needs user
 - [ ] P2.12 — Folder boundaries: shared, server, client
 - [ ] P2.13 — Engine refactor: injected randomness and clock, versioned state

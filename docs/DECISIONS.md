@@ -902,3 +902,18 @@ All G entries marked "current behaviour" describe the code at commit `86de750`. 
 - **Consequences:** Vercel must be connected to this existing Neon project (the Neon-managed integration or env vars), not a new Marketplace database. Restore history is 6 hours until the plan is upgraded (D-026). Vercel functions should use region `iad1`.
 - **Revisit when:** The Vercel project is created (P2.07) or real data lands (upgrade the plan).
 - **Links:** D-007, D-026, P2.01, P2.07, ACCOUNTS.md "Neon Postgres"
+
+## D-040 — Phase 2 code on a branch until the content export; media straight from Blob
+
+- **Status:** Proposed
+- **Date:** 2026-12-05
+- **Decided by:** agent recommendation (P2.02); awaiting user acceptance
+- **Context:** P2.02 removes `buildFigmaConfig()`, so code after it no longer runs on Figma Make. The content still lives only in Figma's database (P0.07 not done), and how code reaches the Figma Make file is unknown.
+- **Decision:**
+  - Phase 2 code lives on branch `phase2-hosting-move`. `main` stays Figma-compatible and is tagged locally as `figma-final` (`0cf56d9`). Merge the branch into `main` only after P0.07 is done and the user says so.
+  - Media is served straight from the public Vercel Blob URL (`disablePayloadAccessControl: true`), since media is publicly readable; Next optimizes it through `images.remotePatterns` for `*.public.blob.vercel-storage.com`.
+  - No image transformer: Payload 4 removed the `sharp` option and Figma had no resizing either.
+  - Admins use Payload's own email and password auth now that Figma SSO is gone (P2.09 adds roles and the audit log).
+- **Consequences:** Two lines of history until the merge. Cache headers in `Media.upload.modifyResponseHeaders` no longer apply (Blob sets its own). `Admins.access.create` is `() => false`; check in P2.03 that the create-first-user screen still works.
+- **Revisit when:** P0.07 is done (merge the branch), or image sizes are needed (add `@payloadcms/transformer-sharp`).
+- **Links:** D-007, D-039, P0.07, P2.02, P2.03, P2.09

@@ -55,6 +55,14 @@
 
 Newest first. Use the template in AGENT_RULES.md §3.
 
+### 2026-12-05 — Claude Code (Sonnet 5.5) — P2.02
+- **Changed:** On branch `phase2-hosting-move` (D-040), `src/payload.config.ts` uses `buildConfig` with `postgresAdapter` (uuid ids, `push: false`, `src/migrations`), `lexicalEditor()`, GraphQL off, and `vercelBlobStorage` under `storage` (media served from the Blob CDN). Removed `@payloadcms/figma` and `@payloadcms/plugin-mcp` plus `figma-image-loader.ts`, the MCP `.well-known` route and the Figma SSO `/admin/logout` route. `next.config.ts` uses `images.remotePatterns` for the Blob host. Admins now have Payload's own password auth. Local tag `figma-final` on `0cf56d9` (not pushed).
+- **Deviations from PLAN:** Payload 4 has no `sharp` option and takes storage adapters under `storage`; PLAN P2.02 is corrected.
+- **Commits:** `21f5f52` (on main: accept D-007, claim P2.02); `3de7a2b` P2.02 and this docs commit (on the branch).
+- **Verified:** `pnpm exec payload generate:importmap` and `generate:types` ran clean (ids stay `string`); `pnpm typecheck` clean; `pnpm test`: Test Files 5 passed (5), Tests 107 passed (107).
+- **Half-done:** not booted yet (P2.03: no migrations exist, no `PAYLOAD_SECRET`, no Blob token). `.env.local` points at Neon `main`; P2.03 should use a Neon `dev` branch (or Docker) for local work. Figma-only files listed in P2.04 are still present.
+- **Next:** P2.03 on the same branch. The user: P0.07, then decide when to merge the branch (D-040).
+
 ### 2026-12-05 — Claude Code (Sonnet 5.5) — P2.01 (Neon part)
 - **Changed:** At the user's request, created Neon project `holy-union-59247842` ("Olodo Uprising Game And Admin Studio", `aws-us-east-1`, Postgres 18) in org `org-billowing-heart-50175972` under `justjokinglabs@gmail.com`, via `neon init --no-config` with CLI profile `olodo`. `.env.local` and `.neon` are written and git-ignored; `.gitignore` gained `.neon`. Recorded D-039 and the ACCOUNTS.md status.
 - **Commits:** the docs commit after this entry.
@@ -161,11 +169,11 @@ Newest first. Use the template in AGENT_RULES.md §3.
 
 Known-bug tests still marked `it.fails` in `src/lib/roomEngine.test.ts`: 7 of 7. Their fixes are P1.03, P1.06 (two tests), P1.09 and P1.10 (three tests).
 
-## Phase 2 — Move to Vercel + Neon, then build the real web product (0/25)
+## Phase 2 — Move to Vercel + Neon, then build the real web product (1/25)
 
 - [ ] P2.01 — Create the hosting accounts · needs user — PARTLY DONE: Neon project created 2026-12-05 (D-039); Vercel and Blob still to create
-- [ ] P2.02 — Payload on Postgres and Vercel Blob — IN PROGRESS (Claude Code (Sonnet 5.5), 2026-12-05)
-- [ ] P2.03 — Local development on Docker Postgres, migrations in the build
+- [x] P2.02 — Payload on Postgres and Vercel Blob — on branch `phase2-hosting-move`
+- [ ] P2.03 — Local development on Docker Postgres, migrations in the build — next, on branch `phase2-hosting-move`
 - [ ] P2.04 — Remove Figma-only code and rules
 - [ ] P2.05 — Versions and drafts on content
 - [ ] P2.06 — Idempotent seed script

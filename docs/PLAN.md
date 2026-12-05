@@ -840,12 +840,12 @@ Olodo Uprising is a phone party game, with Pass & Play on one phone and Linked P
 4. Change `src/payload.config.ts` to use `buildConfig` with:
    - `secret: process.env.PAYLOAD_SECRET`;
    - `db: postgresAdapter({ pool: { connectionString: process.env.DATABASE_URL }, idType: 'uuid', push: false, migrationDir })`;
-   - `editor: lexicalEditor()` and `sharp`;
+   - `editor: lexicalEditor()` (Payload 4 removed the `sharp` option; image resizing would need `@payloadcms/transformer-sharp` under `upload.transformers`, not added because Figma had none);
    - `graphQL: { disable: true }`;
-   - `vercelBlobStorage({ collections: { media: true }, token: process.env.BLOB_READ_WRITE_TOKEN })`.
+   - `storage: [vercelBlobStorage({ collections: { media: { disablePayloadAccessControl: true } }, token: process.env.BLOB_READ_WRITE_TOKEN })]` (Payload 4 takes storage adapters under `storage`, not `plugins`).
 
    Keep the collections, globals, i18n, localization and `typescript.outputFile`.
-5. Media URLs become Blob URLs. Use Next's default image loader with `images.remotePatterns` for the Blob host, replacing `figma-image-loader.ts`, which P2.04 deletes.
+5. Media URLs become Blob URLs. Use Next's default image loader with `images.remotePatterns` for the Blob host, replacing `figma-image-loader.ts` (deleted here, since its package is gone).
 **Acceptance:** `pnpm typecheck` and `pnpm test` pass. `pnpm payload generate:types` keeps string IDs in `src/payload-types.ts`. The app boots against Postgres in P2.03.
 **Depends on:** P2.01
 **Size:** M

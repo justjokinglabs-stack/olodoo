@@ -189,7 +189,7 @@ Known-bug tests still marked `it.fails` in `src/lib/roomEngine.test.ts`: 7 of 7.
 - [x] P2.02 — Payload on Postgres and Vercel Blob — on branch `phase2-hosting-move`
 - [ ] P2.03 — Local development on Docker Postgres, migrations in the build — BLOCKED: verified on a Neon `dev` branch; the Docker path is untested because Docker is not installed (branch `phase2-hosting-move`)
 - [x] P2.04 — Remove Figma-only code and rules — on branch `phase2-hosting-move`
-- [ ] P2.05 — Versions and drafts on content
+- [ ] P2.05 — Versions and drafts on content — IN PROGRESS (Claude Code (Sonnet 5.5), 2026-12-05), branch `phase2-hosting-move`
 - [ ] P2.06 — Idempotent seed script
 - [ ] P2.07 — Vercel project, environments and preview databases · needs user
 - [ ] P2.08 — CI builds and checks migrations

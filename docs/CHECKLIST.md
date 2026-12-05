@@ -55,6 +55,13 @@
 
 Newest first. Use the template in AGENT_RULES.md §3.
 
+### 2026-12-05 — Claude Code (Sonnet 5.5) — P2.01 (Neon part)
+- **Changed:** At the user's request, created Neon project `holy-union-59247842` ("Olodo Uprising Game And Admin Studio", `aws-us-east-1`, Postgres 18) in org `org-billowing-heart-50175972` under `justjokinglabs@gmail.com`, via `neon init --no-config` with CLI profile `olodo`. `.env.local` and `.neon` are written and git-ignored; `.gitignore` gained `.neon`. Recorded D-039 and the ACCOUNTS.md status.
+- **Commits:** the docs commit after this entry.
+- **Verified:** `neon orgs list --profile olodo` shows the org; `neon branches list` shows `main` ready; a `select current_database(), version()` over `DATABASE_URL` returned `neondb` and Postgres 18.7.
+- **Half-done:** nothing in the app reads the Neon variables yet (P2.02). D-007 itself is still Proposed. Free plan restore window (6 hours) is short of D-026.
+- **Next:** the user accepts D-007, then P2.02–P2.04; the Vercel project (P2.07) connects to this Neon project.
+
 ### 2026-11-27 — Claude Code (Sonnet 5.5, coordinator) + 1 agent — P1.23
 - **Changed:** `REMOVE_PLAYER` calls `repairRoundAfterRemoval()` (no extra version bump). Outcomes: fewer than 2 seats left → victory; fake_olodo impostor removed → round ends with no strike and a new round; other fake_olodo seat → their clue and votes dropped, turn passes on; bomb_link holder → bomb back to the previous holder or the next seat, fuse at least 3.5 s; hivemind and fib_flame → their entries dropped and the phase advances if everyone left is done; crossfire active board → fresh board, no strike; word_jury and prompt_jury hot seat → moves to the next seat with the same challenge, votes reset, at least 8 s. Recorded as G-024.
 - **Commits:** claim `a306b64`; agent `3bc8786`; merge commit on `main`.
@@ -156,7 +163,7 @@ Known-bug tests still marked `it.fails` in `src/lib/roomEngine.test.ts`: 7 of 7.
 
 ## Phase 2 — Move to Vercel + Neon, then build the real web product (0/25)
 
-- [ ] P2.01 — Create the hosting accounts · needs user
+- [ ] P2.01 — Create the hosting accounts · needs user — PARTLY DONE: Neon project created 2026-12-05 (D-039); Vercel and Blob still to create
 - [ ] P2.02 — Payload on Postgres and Vercel Blob
 - [ ] P2.03 — Local development on Docker Postgres, migrations in the build
 - [ ] P2.04 — Remove Figma-only code and rules

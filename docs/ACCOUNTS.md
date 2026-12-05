@@ -9,6 +9,8 @@
 
 **Owner email** below means `anesumupesa@gmail.com`, the project owner's Google account and the commit author (D-002). Once the production domain exists (D-029), use role addresses on it (for example `support@`, `privacy@`, `dev@`) for public contact fields, and keep the owner email as the account login or recovery address.
 
+**Lab services account:** the user said on 2026-12-05 that cloud services for this project use `justjokinglabs@gmail.com` only (D-039). Sign in to Neon, and later Vercel and the rest, with that account; git commits still use the owner email.
+
 Prices are list prices in USD, excluding tax, checked on **2026-11-27** unless a different date is given. Items marked **UNVERIFIED** could not be confirmed from an official source; check them before relying on them.
 
 ## Summary
@@ -20,7 +22,7 @@ Prices are list prices in USD, excluding tax, checked on **2026-11-27** unless a
 | Figma (Make) | Hosts the app today; owns the Make file and the only copy of the content database | Now, until the hosting move (D-007) | Owner email | Existing plan (not checked) | Exists |
 | Password manager | Holds account logins, 2FA recovery codes, signing keys | Phase 1 (before any new account) | The user | Not checked | To choose |
 | Vercel (Pro team) | Hosting, Blob, Firewall, Schedules, previews | Phase 2 start (D-007) | The user; sign in with GitHub `Mupesa`; billing to owner email | $20/month platform fee (1 deploying seat, $20 usage credit) | To create (after D-007 is approved) |
-| Neon Postgres | Payload content and `live_rooms`; a branch per preview | Phase 2 start | Through Vercel (no separate login) | Launch: usage-based, no minimum | To create |
+| Neon Postgres | Payload content and `live_rooms`; a branch per preview | Phase 2 start | Through Vercel (no separate login) | Launch: usage-based, no minimum | Created 2026-12-05 (direct account, Free plan; see below) |
 | Vercel Blob | Media uploads | Phase 2 start | Inside the Vercel team | Usage-based; under $1/month expected | To create |
 | Domain registrar + DNS | Production URL, QR codes, app links, email | Phase 2 (before Resend); no domain chosen yet (D-029) | Owner email | Varies by name; one free first-year domain with paid Vercel Pro on eligible TLDs | To create |
 | Resend | Admin password-reset email (D-014) | Phase 2 | Owner email | Free: 3,000 emails/month | To create |
@@ -100,6 +102,17 @@ Prices are list prices in USD, excluding tax, checked on **2026-11-27** unless a
 - **Gotchas:** A paid Pro team can claim one free first-year domain on `.agency`, `.app`, `.co`, `.company`, `.dev`, `.digital`, `.info`, `.live`, `.online`, `.pro`, `.site`, `.space`, `.store`, `.studio`, `.tech` or `.website`; not during a Pro trial; renews at the standard rate ([Pro plan docs](https://vercel.com/docs/plans/pro-plan)). Runtime logs are kept 1 day on Pro ([Hobby plan docs](https://vercel.com/docs/plans/hobby), last updated 2026-11-12).
 
 ## Neon Postgres
+
+**Status (2026-12-05):** created directly on Neon, not through the Vercel Marketplace (D-039).
+- Account `justjokinglabs@gmail.com`, org `org-billowing-heart-50175972` ("Anesu", Free plan).
+- Project "Olodo Uprising Game And Admin Studio", id `holy-union-59247842`, region AWS US East (N. Virginia) `aws-us-east-1`, Postgres 18, default branch `main`, database `neondb`.
+- Linked with `neon init --no-config` (CLI profile `olodo`). The git-ignored `.neon` file pins org, project and branch; `.env.local` (git-ignored) holds `DATABASE_URL`, `DATABASE_URL_UNPOOLED`, `NEON_BRANCH`, `NEON_BRANCH_ID`, `NEON_FUNCTION_HOST_SUFFIX`. Refresh it with `neon env pull --profile olodo`.
+- Nothing reads these yet: `src/payload.config.ts` still uses `buildFigmaConfig()` until P2.02.
+- Gaps: the Free plan keeps only 6 hours of restore history, short of D-026; upgrade to Launch before real data lands. Vercel functions should run in `iad1` (Washington, D.C.) to sit next to `aws-us-east-1`.
+- Console: https://console.neon.tech/app/projects/holy-union-59247842/
+
+The comparison below was written before the account existed.
+
 
 - **For:** The Payload database (content, admins, audit log) and the `live_rooms` table (D-009, D-023). A database branch per preview deployment.
 

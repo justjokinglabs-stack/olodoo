@@ -890,3 +890,14 @@ All G entries marked "current behaviour" describe the code at commit `86de750`. 
 - **Decision:** Fewer than 2 seats left ends the match as victory. Otherwise, with no strike: impostor gone → new round; other Fake Olodo seat → their input is dropped and the turn moves on; bomb holder → bomb goes to the previous holder or next seat (fuse at least 3.5 s); Hivemind and Fib & Flame → their entries are dropped and the phase advances when everyone left is done; Crossfire active board → fresh board; jury hot seat → next seat with the same challenge (at least 8 s).
 - **Revisit when:** Playtests show a mode feels unfair after someone leaves.
 - **Links:** P1.23, P1.22, G-023
+
+## D-039 — Neon project on a direct account, in aws-us-east-1
+
+- **Status:** Accepted
+- **Date:** 2026-12-05
+- **Decided by:** the user (chat, 2026-12-05)
+- **Context:** Phase 2 needs Postgres (D-007). ACCOUNTS.md had recommended creating Neon through the Vercel Marketplace.
+- **Decision:** The user had the project created directly on Neon in org `org-billowing-heart-50175972` under `justjokinglabs@gmail.com`, which is the only account for this project's cloud services. Region AWS US East (N. Virginia) `aws-us-east-1`, Free plan for now. Project id `holy-union-59247842`.
+- **Consequences:** Vercel must be connected to this existing Neon project (the Neon-managed integration or env vars), not a new Marketplace database. Restore history is 6 hours until the plan is upgraded (D-026). Vercel functions should use region `iad1`.
+- **Revisit when:** The Vercel project is created (P2.07) or real data lands (upgrade the plan).
+- **Links:** D-007, D-026, P2.01, P2.07, ACCOUNTS.md "Neon Postgres"

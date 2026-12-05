@@ -15,10 +15,10 @@
 ## Current status
 
 - **Last updated:** 2026-12-05, by: Claude Code (Sonnet 5.5)
-- **Current phase:** Phase 2 (D-007 accepted 2026-12-05). P2.02, P2.04, P2.05 and P2.08 are done, P2.03 is verified on a Neon `dev` branch, P2.09 is built and verified except the Resend email, and P2.10 is built and verified on Neon `dev` with its CI run still to come, all on branch `phase2-hosting-move`; `main` stays deployable on Figma Make until the content export (P0.07) is done and the user approves the merge (D-040). 12 phase 1 tasks still wait on the Figma preview (P1.21).
-- **Last completed task:** P2.08 (CI builds and checks migrations), 2026-12-05, on branch `phase2-hosting-move`.
+- **Current phase:** Phase 2 (D-007 accepted 2026-12-05). P2.02, P2.04, P2.05, P2.08 and P2.10 are done, P2.03 is verified on a Neon `dev` branch, and P2.09 is built and verified except the Resend email, all on branch `phase2-hosting-move`; `main` stays deployable on Figma Make until the content export (P0.07) is done and the user approves the merge (D-040). 12 phase 1 tasks still wait on the Figma preview (P1.21).
+- **Last completed task:** P2.10 (rooms move to a `live_rooms` table), 2026-12-05, on branch `phase2-hosting-move`.
 - **Next task(s):**
-  - For agents: finish P2.10 once its commits are pushed: check that the CI run passes the Postgres contract tests, then mark it done. Then P2.12 (folder boundaries), whose dependencies P2.04 and P2.10 will be done. P2.09 waits only on the Resend test below; P2.06 waits on P0.07; P2.11 needs the user. Nothing left in phase 1 needs no user input.
+  - For agents: P2.12 (folder boundaries) on branch `phase2-hosting-move`; its dependencies P2.04 and P2.10 are done. P2.09 waits only on the Resend test below; P2.06 waits on P0.07; P2.11 needs the user. Nothing left in phase 1 needs no user input.
   - For the user: P0.07 first, then say how code reaches the Figma Make file (P1.21 needs it).
 - **Waiting on the user:**
   1. **P0.07: export the content out of Figma's database. Urgent: it is the only copy, with no backup.** Done from inside Figma Make by the account owner. The repo is now public: keep the export in the git-ignored `seed/` folder plus a backup outside the repo, and do not commit it.
@@ -56,6 +56,13 @@
 ## Session log
 
 Newest first. Use the template in AGENT_RULES.md §3.
+
+### 2026-12-05 — Claude Code (Sonnet 5.5) — P2.10 acceptance on GitHub
+- **Changed:** nothing in code. At the user's request, pushed `ce3afcb`..`b18a41c` on `phase2-hosting-move`. P2.10 marked done.
+- **Commits:** the docs commit with this entry (not pushed yet).
+- **Verified:** CI run 47496615723 on `b18a41c` succeeded at every step: install, typecheck, migrate (creating `live_rooms`, `room_presence` and `match_summaries` on Postgres 18), test, the drift check and build. The test log shows `src/lib/roomStore.test.ts (13 tests)`, which means the Postgres half ran (memory only would be 7), and `Tests  129 passed (129)`. This covers "20 parallel writes from the same version: exactly one wins" on Postgres in CI.
+- **Half-done:** none.
+- **Next:** P2.12 on the same branch.
 
 ### 2026-12-05 — Claude Code (Sonnet 5.5) — P2.10
 - **Changed:**
@@ -330,7 +337,7 @@ Newest first. Use the template in AGENT_RULES.md §3.
 
 Known-bug tests still marked `it.fails` in `src/lib/roomEngine.test.ts`: 7 of 7. Their fixes are P1.03, P1.06 (two tests), P1.09 and P1.10 (three tests).
 
-## Phase 2 — Move to Vercel + Neon, then build the real web product (4/25)
+## Phase 2 — Move to Vercel + Neon, then build the real web product (5/25)
 
 - [ ] P2.01 — Create the hosting accounts · needs user — PARTLY DONE: Neon project created 2026-12-05 (D-039); Vercel and Blob still to create
 - [x] P2.02 — Payload on Postgres and Vercel Blob — on branch `phase2-hosting-move`
@@ -341,7 +348,7 @@ Known-bug tests still marked `it.fails` in `src/lib/roomEngine.test.ts`: 7 of 7.
 - [ ] P2.07 — Vercel project, environments and preview databases · needs user
 - [x] P2.08 — CI builds and checks migrations — on branch `phase2-hosting-move`; CI runs 47494074960 (green) and 47494112488 (probe fails the drift check)
 - [ ] P2.09 — Admin login, roles and a tamper-proof audit log — BLOCKED: built and verified on branch `phase2-hosting-move` except the reset email through Resend, which needs the user's Resend account and key
-- [ ] P2.10 — Rooms move to a `live_rooms` table — IN PROGRESS (Claude Code (Sonnet 5.5), 2026-12-05)
+- [x] P2.10 — Rooms move to a `live_rooms` table — on branch `phase2-hosting-move`; CI run 47496615723 ran the Postgres contract tests (129 tests passed)
 - [ ] P2.11 — Cut over from Figma Make to Vercel · needs user
 - [ ] P2.12 — Folder boundaries: shared, server, client
 - [ ] P2.13 — Engine refactor: injected randomness and clock, versioned state

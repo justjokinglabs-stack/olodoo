@@ -311,7 +311,7 @@ export function OpsStudio({
           <Link href="/admin" className="cms-direct-link">
             Open Payload Admin (/admin) ↗
           </Link>
-          <Link href="/?lab=1" className="back-game block">
+          <Link href="/studio/lab" className="back-game block">
             → Test 3-Phone Linked Stage
           </Link>
           <Link href="/" className="back-game block">
@@ -559,7 +559,7 @@ function OverviewPanel({
           <h1 className="wrap-anywhere">{adminEmail ? `Hello, ${adminEmail}.` : 'Hello.'}</h1>
           <p>Payload inventory and the most recently updated rooms, as of the last refresh.</p>
         </div>
-        <Link href="/?lab=1" className="primary-btn">
+        <Link href="/studio/lab" className="primary-btn">
           <Icon name="users" size={14} /> Open 3-Phone Linked Stage
         </Link>
       </div>

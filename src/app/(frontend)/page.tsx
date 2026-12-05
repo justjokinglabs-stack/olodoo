@@ -1,7 +1,10 @@
-import { getPublicCatalog } from '@/lib/catalog'
-import { OlodoExperience } from '@/client/OlodoExperience'
+import { HomeScreen } from '@/client/PlayerDeviceFrame'
 
-export default async function HomePage() {
-  const catalog = await getPublicCatalog()
-  return <OlodoExperience catalog={catalog} />
+// Static, with no catalog: the games load on /play (P2.17).
+export default function HomePage() {
+  return (
+    <div className="showcase-canvas">
+      <HomeScreen />
+    </div>
+  )
 }

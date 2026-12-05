@@ -10,6 +10,7 @@ import {
 } from './ArcadePrimitives'
 import { LinkedRoomScreen, PartyHubScreen } from './LinkedPartyViews'
 import { playArcadeSfx } from './arcadeAudio'
+import { roomCodeFromPath } from './routes'
 import {
   clampStrikeThreshold,
   STRIKE_THRESHOLD,
@@ -154,27 +155,67 @@ export interface ExternalJoinCommand {
   precreatedRoom?: ProjectedRoomState
 }
 
+/** The web page a phone is on (P2.17). Without one the frame keeps its own screens, as in the studio lab. */
+export type PlayerRoute = 'play' | 'join' | 'room'
+
+const INITIAL_SCREEN: Record<PlayerRoute, LocalScreen> = {
+  play: 'modes',
+  join: 'partyHub',
+  room: 'partyRoom',
+}
+
 export function PlayerDeviceFrame({
   catalog,
+  route,
   slotIndex = 0,
   slotLabel,
   defaultPlayerName = 'Tobi',
-  initialUrlRoomCode = '',
   compactStage = false,
   externalJoin,
   onOpenTvStage,
 }: {
   catalog: PublicCatalog
+  route?: PlayerRoute
   slotIndex?: number
   slotLabel?: string
   defaultPlayerName?: string
-  initialUrlRoomCode?: string
   compactStage?: boolean
   externalJoin?: ExternalJoinCommand | null
   onOpenTvStage?: (roomCode: string) => void
 }) {
-  const storageKey = `olodo-party-session-slot-${slotIndex}`
-  const [screen, setScreen] = useState<LocalScreen>('landing')
+  // A real phone keeps one seat per room in localStorage, so it survives closing the tab.
+  // The lab's phones share one tab, so each keeps its seat per slot for that tab only.
+  const seatKey = useCallback(
+    (code: string) => (route ? `olodo-seat-${code}` : `olodo-party-session-slot-${slotIndex}`),
+    [route, slotIndex],
+  )
+  const seatStorage = useCallback(
+    () => (route ? window.localStorage : window.sessionStorage),
+    [route],
+  )
+  const saveSeat = useCallback(
+    (seat: RoomSessionCredentials) => {
+      try {
+        seatStorage().setItem(seatKey(seat.roomCode), JSON.stringify(seat))
+      } catch {
+        // storage blocked: the seat lasts until the page reloads
+      }
+    },
+    [seatKey, seatStorage],
+  )
+  const forgetSeat = useCallback(
+    (code: string) => {
+      try {
+        seatStorage().removeItem(seatKey(code))
+      } catch {
+        // nothing saved
+      }
+    },
+    [seatKey, seatStorage],
+  )
+  // The code in the address, read after mount (the route pages are static shells); null until then.
+  const [routeCode, setRouteCode] = useState<string | null>(null)
+  const [screen, setScreen] = useState<LocalScreen>(route ? INITIAL_SCREEN[route] : 'landing')
   const [rulesOpen, setRulesOpen] = useState(false)
   const [session, setSession] = useState<RoomSessionCredentials | null>(null)
   const [roomState, setRoomState] = useState<ProjectedRoomState | null>(null)
@@ -221,7 +262,7 @@ export function PlayerDeviceFrame({
       if (res.status === 401 || res.status === 404 || res.status === 410) {
         // The seat or the room is gone for good (410: idle room ended), so drop the saved session.
         const data = (await res.json().catch(() => ({}))) as { error?: { message?: string } }
-        window.sessionStorage.removeItem(storageKey)
+        forgetSeat(creds.roomCode)
         setSession(null)
         setRoomState(null)
         setPartyError(data.error?.message ?? 'This room has ended.')
@@ -236,7 +277,7 @@ export function PlayerDeviceFrame({
     } catch {
       // Transient network hiccup; next poll recovers
     }
-  }, [storageKey])
+  }, [forgetSeat])
 
   // Restore saved party session or URL room deep-link on mount
   useEffect(() => {
@@ -255,14 +296,17 @@ export function PlayerDeviceFrame({
     return undefined
   }, [session, fetchLatestRoom])
 
+  // Restore the saved seat: the lab slot's, or on /join and /room the seat for the room in the address.
   useEffect(() => {
-    if (typeof window === 'undefined') return
+    const code = route ? roomCodeFromPath(window.location.pathname) : ''
+    setRouteCode(code)
+    if (route === 'play') return
     try {
-      const saved = window.sessionStorage.getItem(storageKey)
-      if (saved && !initialUrlRoomCode) {
+      const saved = seatStorage().getItem(seatKey(code))
+      if (saved) {
         const parsed = JSON.parse(saved) as RoomSessionCredentials
         // Sessions saved before seat tokens have no seatToken; they no longer work.
-        if (parsed.roomCode && parsed.playerId && parsed.seatToken) {
+        if (parsed.roomCode && parsed.playerId && parsed.seatToken && (!route || parsed.roomCode === code)) {
           setSession(parsed)
           setScreen('partyRoom')
           void fetchLatestRoom(parsed)
@@ -272,10 +316,21 @@ export function PlayerDeviceFrame({
     } catch {
       // Ignore storage error
     }
-    if (initialUrlRoomCode && slotIndex === 0) {
-      setScreen('partyHub')
-    }
-  }, [storageKey, initialUrlRoomCode, slotIndex, fetchLatestRoom])
+    // No seat in this room yet: join it first.
+    if (route === 'room') setScreen('partyHub')
+  }, [route, seatKey, seatStorage, fetchLatestRoom])
+
+  // Keep the address on the screen's page, so a refresh or a shared link lands in the same place.
+  useEffect(() => {
+    if (!route || routeCode === null) return
+    const path =
+      screen === 'partyRoom'
+        ? session && `/room/${session.roomCode}`
+        : screen === 'partyHub'
+          ? routeCode ? `/join/${routeCode}` : '/join'
+          : '/play'
+    if (path && path !== window.location.pathname) window.history.replaceState(null, '', path)
+  }, [route, routeCode, screen, session])
 
   // Poll active room so physical phones over Wi-Fi/cellular stay synchronized
   useEffect(() => {
@@ -305,7 +360,7 @@ export function PlayerDeviceFrame({
           setPartyError(data.error?.message ?? 'Could not create room.')
           return
         }
-        window.sessionStorage.setItem(storageKey, JSON.stringify(data.session))
+        saveSeat(data.session)
         setSession(data.session)
         setRoomState(data.room)
         setScreen('partyRoom')
@@ -316,7 +371,7 @@ export function PlayerDeviceFrame({
         setPartyBusy(false)
       }
     },
-    [storageKey, notifyChannel],
+    [saveSeat, notifyChannel],
   )
 
   const joinPartyRoom = useCallback(
@@ -338,7 +393,7 @@ export function PlayerDeviceFrame({
           setPartyError(data.error?.message ?? 'Could not join room.')
           return
         }
-        window.sessionStorage.setItem(storageKey, JSON.stringify(data.session))
+        saveSeat(data.session)
         setSession(data.session)
         setRoomState(data.room)
         setScreen('partyRoom')
@@ -349,7 +404,7 @@ export function PlayerDeviceFrame({
         setPartyBusy(false)
       }
     },
-    [storageKey, notifyChannel],
+    [saveSeat, notifyChannel],
   )
 
   // Handle 1-click Multi-Phone Stage auto-link command
@@ -358,7 +413,7 @@ export function PlayerDeviceFrame({
     if (!externalJoin || externalJoin.nonce === lastExternalNonce.current) return
     lastExternalNonce.current = externalJoin.nonce
     if (externalJoin.precreatedSession && externalJoin.precreatedRoom) {
-      window.sessionStorage.setItem(storageKey, JSON.stringify(externalJoin.precreatedSession))
+      saveSeat(externalJoin.precreatedSession)
       setSession(externalJoin.precreatedSession)
       setRoomState(externalJoin.precreatedRoom)
       setScreen('partyRoom')
@@ -366,7 +421,7 @@ export function PlayerDeviceFrame({
     } else if (externalJoin.roomCode) {
       void joinPartyRoom(externalJoin.playerName, externalJoin.roomCode)
     }
-  }, [externalJoin, storageKey, joinPartyRoom, notifyChannel])
+  }, [externalJoin, saveSeat, joinPartyRoom, notifyChannel])
 
   const roomVersion = roomState?.version
   const dispatchPartyAction = useCallback(
@@ -427,7 +482,7 @@ export function PlayerDeviceFrame({
   )
 
   const leavePartyRoom = () => {
-    window.sessionStorage.removeItem(storageKey)
+    if (session) forgetSeat(session.roomCode)
     setSession(null)
     setRoomState(null)
     setPartyError(null)
@@ -578,53 +633,16 @@ export function PlayerDeviceFrame({
       )}
       <div className={`phone-frame ${compactStage ? 'stage-phone' : ''}`}>
         {screen === 'landing' && (
-          <div className="game-screen landing-screen">
-            <GameHeader onRules={() => setRulesOpen(true)} />
-            <main className="landing-main">
-              <Sticker tone="yellow">PASS &amp; PLAY + LINKED PARTY</Sticker>
-              <div className="burst-wrap">
-                <span className="spark spark-a">✦</span>
-                <span className="spark spark-b">✦</span>
-                <h1 className="hero-title">
-                  OLODO
-                  <br />
-                  <em>UPRISING!</em>
-                </h1>
-              </div>
-              <p className="hero-copy">
-                Easy questions. Staring friends.
-                <br />
-                <strong>Total brain meltdown.</strong>
-              </p>
-              <div className="pitch-card">
-                <div className="pitch-number">1</div>
-                <div>
-                  <strong>One Phone or Linked Circle.</strong>
-                  <span>Pass clockwise OR link 2–10 phones via Room Code.</span>
-                </div>
-              </div>
-              <ArcadeButton onClick={() => setScreen('modes')} className="hero-cta">
-                PLAY NOW <span>(SOLO OR LINKED)</span> <Icon name="arrow" size={16} />
-              </ArcadeButton>
-              <button
-                type="button"
-                className="quick-link-cta"
-                onClick={() => setScreen('partyHub')}
-              >
-                <Icon name="link" size={13} /> HAVE A 4-LETTER ROOM CODE? JOIN PARTY
-              </button>
-            </main>
-            <footer className="game-footer-pills">
-              <span>✓ Zero Install</span>
-              <span>{LINKED_MODE_CATALOG.length} Linked Games</span>
-              <span>Skippable Forfeits</span>
-            </footer>
-          </div>
+          <LandingScreen
+            onRules={() => setRulesOpen(true)}
+            onPlay={() => setScreen('modes')}
+            onJoin={() => setScreen('partyHub')}
+          />
         )}
 
         {screen === 'modes' && (
           <div className="game-screen scroll-screen">
-            <GameHeader title="CHOOSE YOUR CHAOS" back={() => setScreen('landing')} />
+            <GameHeader title="CHOOSE YOUR CHAOS" back={() => (route ? window.location.assign('/') : setScreen('landing'))} />
             <div className="screen-copy">
               <Sticker tone="pink">GAME HUB</Sticker>
               <h2>
@@ -706,8 +724,9 @@ export function PlayerDeviceFrame({
 
         {screen === 'partyHub' && (
           <PartyHubScreen
-            defaultName={defaultPlayerName}
-            prefilledCode={initialUrlRoomCode}
+            // Real players type their own name; the lab's phones come named.
+            defaultName={route ? '' : defaultPlayerName}
+            prefilledCode={routeCode ?? ''}
             busy={partyBusy}
             error={partyError}
             onBack={() => setScreen('modes')}
@@ -724,8 +743,19 @@ export function PlayerDeviceFrame({
             audioEnabled={catalog.mechanics.enableAudioHaptics}
             onAction={dispatchPartyAction}
             onLeaveRoom={leavePartyRoom}
-            onOpenTvStage={onOpenTvStage}
+            onOpenTvStage={
+              // A real phone opens the TV view in a new tab, to cast or to copy its address.
+              onOpenTvStage ?? (route ? (code) => window.open(`/tv/${code}`, '_blank', 'noopener') : undefined)
+            }
           />
+        )}
+
+        {screen === 'partyRoom' && !roomState && (
+          <div className="game-screen landing-screen">
+            <main className="landing-main">
+              <Sticker tone="teal">CONNECTING TO ROOM…</Sticker>
+            </main>
+          </div>
         )}
 
         {screen === 'wordSetup' && (
@@ -800,6 +830,79 @@ export function PlayerDeviceFrame({
         <div className="device-home" />
       </div>
 
+      {rulesOpen && <RulesDrawer close={() => setRulesOpen(false)} />}
+    </div>
+  )
+}
+
+function LandingScreen({
+  onRules,
+  onPlay,
+  onJoin,
+}: {
+  onRules: () => void
+  onPlay: () => void
+  onJoin: () => void
+}) {
+  return (
+    <div className="game-screen landing-screen">
+      <GameHeader onRules={onRules} />
+      <main className="landing-main">
+        <Sticker tone="yellow">PASS &amp; PLAY + LINKED PARTY</Sticker>
+        <div className="burst-wrap">
+          <span className="spark spark-a">✦</span>
+          <span className="spark spark-b">✦</span>
+          <h1 className="hero-title">
+            OLODO
+            <br />
+            <em>UPRISING!</em>
+          </h1>
+        </div>
+        <p className="hero-copy">
+          Easy questions. Staring friends.
+          <br />
+          <strong>Total brain meltdown.</strong>
+        </p>
+        <div className="pitch-card">
+          <div className="pitch-number">1</div>
+          <div>
+            <strong>One Phone or Linked Circle.</strong>
+            <span>Pass clockwise OR link 2–10 phones via Room Code.</span>
+          </div>
+        </div>
+        <ArcadeButton onClick={onPlay} className="hero-cta">
+          PLAY NOW <span>(SOLO OR LINKED)</span> <Icon name="arrow" size={16} />
+        </ArcadeButton>
+        <button
+          type="button"
+          className="quick-link-cta"
+          onClick={onJoin}
+        >
+          <Icon name="link" size={13} /> HAVE A 4-LETTER ROOM CODE? JOIN PARTY
+        </button>
+      </main>
+      <footer className="game-footer-pills">
+        <span>✓ Zero Install</span>
+        <span>{LINKED_MODE_CATALOG.length} Linked Games</span>
+        <span>Skippable Forfeits</span>
+      </footer>
+    </div>
+  )
+}
+
+/** The home page (P2.17): the landing screen alone, with no catalog. */
+export function HomeScreen() {
+  const [rulesOpen, setRulesOpen] = useState(false)
+  return (
+    <div className="device-column">
+      <div className="phone-frame">
+        <LandingScreen
+          onRules={() => setRulesOpen(true)}
+          onPlay={() => window.location.assign('/play')}
+          onJoin={() => window.location.assign('/join')}
+        />
+        <div className="device-home" />
+      </div>
       {rulesOpen && <RulesDrawer close={() => setRulesOpen(false)} />}
     </div>
   )

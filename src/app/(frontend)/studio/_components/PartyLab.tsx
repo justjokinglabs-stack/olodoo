@@ -1,9 +1,9 @@
 'use client'
 
-import { useEffect, useState } from 'react'
-import { Icon, LINKED_MODE_CATALOG } from './ArcadePrimitives'
-import { PlayerDeviceFrame, type ExternalJoinCommand } from './PlayerDeviceFrame'
-import { obtainViewerToken, TvStageView } from './TvStageView'
+import { useState } from 'react'
+import { Icon, LINKED_MODE_CATALOG } from '@/client/ArcadePrimitives'
+import { PlayerDeviceFrame, type ExternalJoinCommand } from '@/client/PlayerDeviceFrame'
+import { obtainViewerToken, TvStageView } from '@/client/TvStageView'
 import type {
   LinkedGameMode,
   ProjectedRoomState,
@@ -11,27 +11,16 @@ import type {
   RoomSessionCredentials,
 } from '@/shared/contract/types'
 
-type ExperienceMode = 'solo' | 'linkedStage' | 'tvStage'
+type ExperienceMode = 'linkedStage' | 'tvStage'
 
-export function OlodoExperience({ catalog }: { catalog: PublicCatalog }) {
-  const [experience, setExperience] = useState<ExperienceMode>('solo')
+/** The multi-phone simulator at /studio/lab (P2.17): several phones and a TV in one browser tab. */
+export function PartyLab({ catalog }: { catalog: PublicCatalog }) {
+  const [experience, setExperience] = useState<ExperienceMode>('linkedStage')
   const [stageCount, setStageCount] = useState<3 | 4>(3)
   const [quickMode, setQuickMode] = useState<LinkedGameMode>('fake_olodo')
   const [linkingDemo, setLinkingDemo] = useState(false)
   const [activeDemoCode, setActiveDemoCode] = useState<string | null>(null)
-  const [urlRoomCode, setUrlRoomCode] = useState('')
   const [slotCommands, setSlotCommands] = useState<Record<number, ExternalJoinCommand>>({})
-
-  useEffect(() => {
-    if (typeof window === 'undefined') return
-    const params = new URLSearchParams(window.location.search)
-    const code = (params.get('room') ?? '').replace(/[^a-zA-Z0-9]/g, '').toUpperCase()
-    if (code.length >= 4) {
-      setUrlRoomCode(code)
-    }
-    // /studio links here to open the multi-phone lab.
-    if (params.get('lab') === '1') setExperience('linkedStage')
-  }, [])
 
   const autoLinkDemoStage = async (modeToStart: LinkedGameMode, autoStartMatch = true) => {
     setLinkingDemo(true)
@@ -131,13 +120,6 @@ export function OlodoExperience({ catalog }: { catalog: PublicCatalog }) {
       <div className="experience-switch">
         <button
           type="button"
-          className={experience === 'solo' ? 'active' : ''}
-          onClick={() => setExperience('solo')}
-        >
-          1 PHONE · PLAYER APP
-        </button>
-        <button
-          type="button"
           className={experience === 'linkedStage' ? 'active' : ''}
           onClick={() => setExperience('linkedStage')}
         >
@@ -200,17 +182,6 @@ export function OlodoExperience({ catalog }: { catalog: PublicCatalog }) {
           onLaunchDemoParty={() => {
             setExperience('linkedStage')
             void autoLinkDemoStage(quickMode, true)
-          }}
-        />
-      ) : experience === 'solo' ? (
-        <PlayerDeviceFrame
-          catalog={catalog}
-          slotIndex={0}
-          defaultPlayerName="Tobi"
-          initialUrlRoomCode={urlRoomCode}
-          onOpenTvStage={(code) => {
-            setActiveDemoCode(code)
-            setExperience('tvStage')
           }}
         />
       ) : (

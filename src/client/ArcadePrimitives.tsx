@@ -3,6 +3,7 @@
 import { useMemo, type ReactNode } from 'react'
 import type { LinkedGameMode } from '@/shared/contract/types'
 import { encodeQrMatrix } from './qrEncoder'
+import { joinUrl } from './routes'
 
 export type IconName =
   | 'arrow'
@@ -268,7 +269,7 @@ export function RoomCodeMatrixSvg({
   const { matrix, viewSize, pathData } = useMemo(() => {
     const joinPayload =
       typeof window !== 'undefined' && !value.startsWith('http')
-        ? `${window.location.origin}/?room=${encodeURIComponent(value)}`
+        ? joinUrl(window.location.origin, value)
         : value
     const grid = encodeQrMatrix(joinPayload)
     const quiet = 4

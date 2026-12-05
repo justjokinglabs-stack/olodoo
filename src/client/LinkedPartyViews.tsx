@@ -10,6 +10,7 @@ import {
 } from './ArcadePrimitives'
 import { canSeatAct } from '@/shared/game/actionRules'
 import { playArcadeSfx } from './arcadeAudio'
+import { joinUrl } from './routes'
 import { STRIKE_THRESHOLD_OPTIONS } from '@/shared/game/gameLimits'
 import type {
   LinkedGameMode,
@@ -253,8 +254,8 @@ export function LinkedRoomScreen({
   }, [room, muted, audioEnabled])
 
   const copyInvite = async () => {
-    const joinUrl = `${window.location.origin}/?room=${room.roomCode}`
-    await navigator.clipboard?.writeText(joinUrl).catch(() => undefined)
+    const inviteUrl = joinUrl(window.location.origin, room.roomCode)
+    await navigator.clipboard?.writeText(inviteUrl).catch(() => undefined)
     setCopied(true)
     window.setTimeout(() => setCopied(false), 1800)
   }

@@ -9,6 +9,7 @@ import {
   Sticker,
 } from './ArcadePrimitives'
 import { playArcadeSfx } from './arcadeAudio'
+import { roomCodeFromPath } from './routes'
 import type { ProjectedRoomState } from '@/shared/contract/types'
 
 const tokenKey = (code: string) => `olodo.viewer.${code}`
@@ -35,12 +36,16 @@ export async function obtainViewerToken(code: string): Promise<string | null> {
 
 export function TvStageView({
   initialRoomCode,
+  codeFromUrl = false,
   audioEnabled,
   onLaunchDemoParty,
 }: {
   initialRoomCode: string | null
+  /** On the /tv/ABCD page (P2.17): watch the room in the address, and keep the address on the room watched. */
+  codeFromUrl?: boolean
   audioEnabled: boolean
-  onLaunchDemoParty: () => void
+  /** The studio lab's demo button; real TVs have none. */
+  onLaunchDemoParty?: () => void
 }) {
   const [codeInput, setCodeInput] = useState(initialRoomCode ?? '')
   const [watchingCode, setWatchingCode] = useState(initialRoomCode ?? '')
@@ -51,11 +56,19 @@ export function TvStageView({
   const prevGhostIdRef = useRef<string>('')
 
   useEffect(() => {
-    if (initialRoomCode) {
-      setCodeInput(initialRoomCode)
-      setWatchingCode(initialRoomCode)
+    const code = codeFromUrl ? roomCodeFromPath(window.location.pathname) : initialRoomCode
+    if (code) {
+      setCodeInput(code)
+      setWatchingCode(code)
     }
-  }, [initialRoomCode])
+  }, [initialRoomCode, codeFromUrl])
+
+  useEffect(() => {
+    const path = `/tv/${watchingCode}`
+    if (codeFromUrl && watchingCode && path !== window.location.pathname) {
+      window.history.replaceState(null, '', path)
+    }
+  }, [codeFromUrl, watchingCode])
 
   const fetchStage = useCallback(
     async (targetCode: string) => {
@@ -142,7 +155,7 @@ export function TvStageView({
           <button
             type="button"
             className="tv-watch-btn"
-            onClick={() => codeInput.trim().length >= 4 && setWatchingCode(codeInput.trim())}
+            onClick={() => codeInput.trim().length >= 4 && setWatchingCode(codeInput.trim().toUpperCase())}
           >
             <Icon name="tv" size={14} /> WATCH
           </button>
@@ -160,11 +173,16 @@ export function TvStageView({
       {!room ? (
         <div className="tv-empty-card">
           <Sticker tone="teal">NO ROOM CONNECTED</Sticker>
-          <h2>Type the Room Code from the host's phone above, or launch a 3-Phone Demo!</h2>
+          <h2>
+            Type the Room Code from the host's phone above
+            {onLaunchDemoParty ? ', or launch a 3-Phone Demo!' : '.'}
+          </h2>
           {error && <p className="coral-text">{error}</p>}
-          <ArcadeButton tone="amber" onClick={onLaunchDemoParty} className="tv-cta-narrow">
-            LAUNCH 3-PHONE LINKED DEMO <Icon name="bolt" size={16} />
-          </ArcadeButton>
+          {onLaunchDemoParty && (
+            <ArcadeButton tone="amber" onClick={onLaunchDemoParty} className="tv-cta-narrow">
+              LAUNCH 3-PHONE LINKED DEMO <Icon name="bolt" size={16} />
+            </ArcadeButton>
+          )}
         </div>
       ) : (
         <div className="tv-stage-grid">

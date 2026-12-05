@@ -29,6 +29,25 @@ const nextConfig: NextConfig = {
     // Caps static build workers (~250-380 MB each) to lower `next build` peak memory
     cpus: 2,
   },
+  // Room pages are one static shell each; the screen reads the code from the address (P2.17).
+  async rewrites() {
+    return [
+      { source: '/join/:code', destination: '/join' },
+      { source: '/room/:code', destination: '/room' },
+      { source: '/tv/:code', destination: '/tv' },
+    ]
+  },
+  async redirects() {
+    // Invites and QR codes from before P2.17 used /?room=ABCD.
+    return [
+      {
+        source: '/',
+        has: [{ type: 'query', key: 'room', value: '(?<code>[A-Za-z0-9]{4,8})' }],
+        destination: '/join/:code',
+        permanent: false,
+      },
+    ]
+  },
   env: {
     // Public origin of the site; server code reads secrets from process.env, never from here.
     NEXT_PUBLIC_SITE_URL: process.env.PUBLIC_WEB_ORIGIN || 'http://localhost:3000',

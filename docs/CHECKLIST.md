@@ -15,16 +15,16 @@
 ## Current status
 
 - **Last updated:** 2026-12-05, by: Claude Code (Sonnet 5.5)
-- **Current phase:** Phase 2 (D-007 accepted 2026-12-05). P2.02, P2.04, P2.05, P2.08, P2.10 and P2.12 are done, P2.03 is verified on a Neon `dev` branch, and P2.09 is built and verified except the Resend email, all on branch `phase2-hosting-move`; `main` stays deployable on Figma Make until the content export (P0.07) is done and the user approves the merge (D-040). 12 phase 1 tasks still wait on the Figma preview (P1.21).
-- **Last completed task:** P2.12 (folder boundaries: `src/shared`, `src/server`, `src/client`), 2026-12-05, on branch `phase2-hosting-move`. P2.17 (real routes) and P2.18 (full-screen layout, install) are built and verified except the phone checks.
+- **Current phase:** Phase 2 (D-007 accepted 2026-12-05). P2.02, P2.04, P2.05, P2.08, P2.10, P2.12 and P2.26 are done, P2.03 is verified on a Neon `dev` branch, and P2.09 is built and verified except the Resend email, all on branch `phase2-hosting-move`; `main` stays deployable on Figma Make until the content export (P0.07) is done and the user approves the merge (D-040). 12 phase 1 tasks still wait on the Figma preview (P1.21).
+- **Last completed task:** P2.26 (end-to-end browser test of the player flows: fixes, and `pnpm test:e2e`), 2026-12-05, on branch `phase2-hosting-move`. P2.17 (real routes) and P2.18 (full-screen layout, install) are built and verified except the phone checks.
 - **Next task(s):**
-  - For agents: P2.19 (accessibility) on branch `phase2-hosting-move`, then P2.13–P2.16. The user asked for the player screens first (D-048). P2.09 waits only on the Resend test below; P2.06 waits on P0.07; P2.11 needs the user. Nothing left in phase 1 needs no user input.
+  - For agents: P2.19 (accessibility) on branch `phase2-hosting-move`, then P2.13–P2.16, P2.27 (leaving a room) and P2.30 (request time). The user asked for the player screens first (D-048). Run `pnpm test:e2e` against a running dev server after changes to the player flows (README "Local development"). P2.09 waits only on the Resend test below; P2.06 waits on P0.07; P2.11 needs the user. Nothing left in phase 1 needs no user input.
   - For the user: P0.07 first, then say how code reaches the Figma Make file (P1.21 needs it).
 - **Waiting on the user:**
   1. **P0.07: export the content out of Figma's database. Urgent: it is the only copy, with no backup.** Done from inside Figma Make by the account owner. The repo is now public: keep the export in the git-ignored `seed/` folder plus a backup outside the repo, and do not commit it.
      - P0.09: decide where the secret answers live (a private repo, outside git with an encrypted backup, or secret fields kept apart).
-  2. P2.09's last check: create the Resend account (ACCOUNTS.md "Resend") and put `RESEND_API_KEY` and `EMAIL_FROM` in the git-ignored `.env.local`; an agent then sends a test reset email. Also review D-045, D-046, D-047, D-049 and D-050 (role, live-room, folder-boundary, route and layout details beyond the plan).
-  3. Review the phase 1 decisions marked Proposed (D-031–D-036, G-021, G-022) and accept or change them; G-003 (strike limit 1–5) and P1.27 (stem statistics) need a choice.
+  2. P2.09's last check: create the Resend account (ACCOUNTS.md "Resend") and put `RESEND_API_KEY` and `EMAIL_FROM` in the git-ignored `.env.local`; an agent then sends a test reset email. Also review D-045, D-046, D-047, D-049, D-050 and D-051 (role, live-room, folder-boundary, route, layout, and room-sync and e2e details beyond the plan).
+  3. Review the phase 1 decisions marked Proposed (D-031–D-036, G-021, G-022) and accept or change them; G-003 (strike limit 1–5) and P1.27 (stem statistics) need a choice. P2.28 (Fake Olodo: is the impostor struck for framing an innocent, and how ties break) and P2.29 (host failover when the server stalls, part of G-021) need answers too.
   4. Say how code moves from this repo into the Figma Make file. P1.21 needs it, and no doc records it yet.
   5. P1.19: test what a view-only Figma collaborator can do in `/admin`. This can be done now.
   6. Decisions that are better answered early:
@@ -36,7 +36,8 @@
 - **Known risks:**
   - Until P0.07 is done, Figma's beta database holds the only copy of the content, with no backup.
   - Whether Figma's conditional `updateOne` is atomic is unproven (P1.13). If it is not, concurrent writes can still be lost on `main` until the D-040 merge; on `phase2-hosting-move`, rooms are in Postgres `live_rooms` with an atomic compare-and-set (P2.10).
-  - Nothing runs end to end outside Figma Make before the hosting move. Phase 1 runtime behaviour is checked only on the Figma preview (P1.21), so bugs surface late.
+  - On `main`, nothing runs end to end outside Figma Make before the hosting move, so phase 1 runtime bugs surface late (P1.21). On `phase2-hosting-move`, `pnpm test:e2e` plays host, join, a TV, a Deck + Jury round and Pass & Play in Chrome (P2.26); the other linked modes were checked by hand once (P2.31).
+  - This machine has 2 cores and often under 1 GB of free memory. The dev server is mostly paged out and stalls for 10–60 s under 4 browser pages, so round timers and host failover misbehave locally in ways production should not (P2.29).
   - Deploying phase 1 breaks seats in rooms live at that moment (old plaintext secrets never match the new hashes, and rooms without `lastActionAt` expire). Publish between games (D-032, D-034).
   - Phase 1 route handlers were only typechecked and run through Vitest with Payload mocked; the first real run is the Figma preview (P1.21).
   - Payload 4 is in beta: `4.0.0-beta.11` is pinned and beta.12 exists. `payload` and every `@payloadcms/*` package must move together (D-008).
@@ -48,15 +49,45 @@
   - Run `pnpm typecheck` and `pnpm test`. This machine's global Node is 22, so run them through Volta:
     - `volta run --node 24.22.3 npx -y pnpm@10.34.3 typecheck`
     - `volta run --node 24.22.3 npx -y pnpm@10.34.3 test`
-  - Expected on 2026-12-05 on branch `phase2-hosting-move` after P2.17: `Test Files  10 passed (10)`, `Tests  128 passed (128)`, no expected fails. Without `DATABASE_URL` the Postgres half of the `RoomRepo` contract tests is skipped.
+  - Expected on 2026-12-05 on branch `phase2-hosting-move` after P2.26: `Test Files  11 passed (11)`, `Tests  132 passed (132)`, no expected fails. Without `DATABASE_URL` the Postgres half of the `RoomRepo` contract tests is skipped.
   - To run the contract tests against the Neon `dev` branch: `volta run --node 24.22.3 node --env-file=.env.local node_modules/vitest/vitest.mjs run src/server/rooms/roomStore.test.ts`. Expected: `Tests  13 passed (13)`. Never point it at Neon `main`.
   - Agent worktrees under `.claude/worktrees/` are excluded from Vitest and tsc (`vitest.config.ts`, `tsconfig.json`).
+  - End to end (P2.26), with a dev server running on the Neon `dev` branch: `E2E_BASE_URL=http://localhost:3001 volta run --node 24.22.3 npx -y pnpm@10.34.3 test:e2e` (default URL http://localhost:3000). Expected: `4 passed`, about a minute. Vitest skips `e2e/`.
   - CI (`.github/workflows/ci.yml`) runs the same two checks on every push. On branch `phase2-hosting-move` it also migrates a throwaway Postgres 18 before the tests (so the contract tests run on it, P2.10), fails on schema changes without a migration, and builds (P2.08).
   - On branch `phase2-hosting-move`, `pnpm dev` and `pnpm build` run against the Neon `dev` branch (README "Local development"), never Neon `main` (AGENT_RULES.md §6.6). On `main` they still run only inside Figma Make.
 
 ## Session log
 
 Newest first. Use the template in AGENT_RULES.md §3.
+
+### 2026-12-05 — Claude Code (Sonnet 5.5) — P2.26
+- **Changed:**
+  - Played every player flow in Chrome at 390×844, one browser context per phone, against `next dev` on port 3001 (Neon `dev` branch). Results:
+    - pass: host on `/play`; join through `/join/<code>`; refresh and Back keep the seat; Fake Olodo (clues, vote, Last Stand, reveal, forfeit, next round); Bomb Link (fuse, forfeit); Hivemind (reveal, strike); Fib & Flame (vote, reveal, strike); Crossfire (clear, misfire); Word Chain + Jury (valid, strike); Deck + Jury to a victory; switching game from the victory screen (Rematch was not tried); the host removes a player (the guest's phone drops to the join form); `/?room=<code>` lands on the join form with the code filled in; Pass & Play Word Chain to a winner;
+    - fixed: the items below;
+    - still open: "Leave room" only forgets the seat on the phone (P2.27).
+  - Bugs fixed (commits below):
+    - The TV minted two viewer tokens from overlapping polls and took both TV slots: one shared mint (`src/client/TvStageView.tsx` `obtainViewerToken`).
+    - Phones and TVs fired a poll every second while the last was still out, so polls piled up on a slow server: one in flight, dropped after 10 s (`fetchWithTimeout`, `src/client/roomSync.ts`; `PlayerDeviceFrame.tsx` `fetchLatestRoom`).
+    - A late poll overwrote newer state, so the forfeit screen came back after FORFEIT DONE: `newerRoom()` keeps the newer version.
+    - A poll that answered after the player left could act on the old seat: ignored now.
+    - Fake Olodo showed every phone a clue box, but the engine takes clues in speaker order: only the speaker gets it (`LinkedPartyViews.tsx` `FakeOlodoView`).
+    - Eliminated players saw vote, answer, bluff and jury buttons that always failed: `GhostWatching` instead, gated by `seatCan`.
+    - With no published packs (the dev database has none), Bomb Link, Hivemind and Fib & Flame rounds never said what to answer: the built-in rounds now name a food, a fruit, or a sentence to finish (`roomEngine.ts` `dealModeRound`), with an engine test.
+    - The host had no way from the forfeit screen back to the lobby, although the engine allows it: "Back to lobby (switch game)".
+    - The Classic Prompt deck started with no cards and showed "#01 / 0": Start is disabled with a reason.
+  - Copy: "1 STRIKES" (six places) and "1 VOTES" fixed (`strikeCount()` in `ArcadePrimitives.tsx`); Hivemind's summary no longer promises a "7s" lock-in; Deck + Jury's badge no longer says "500+ CARDS"; Pass & Play roster chips are labelled "Remove <name>".
+  - E2E suite: `@playwright/test` 1.65.2 (exact), `playwright.config.ts` (installed Chrome, one worker, no web server, `E2E_BASE_URL`), `e2e/phones.ts`, `e2e/linked-party.spec.ts`, `e2e/entry-and-pass-play.spec.ts`, `test:e2e` script, Vitest skips `e2e/**`, `test-results/` and `playwright-report/` git-ignored. README "Local development" says how to run it.
+  - New tasks P2.27–P2.31; D-051 (Proposed) records the choices beyond the plan.
+- **Commits:** `4373cb3` docs: claim P2.26; `14b2e4c` P2.26: poll one room request at a time; a late answer never rolls back; `2329367` P2.26: make built-in rounds say what to answer when no pack is live; `985833a` P2.26: show play controls only to seats the engine lets act; `e9070a3` P2.26: fix copy that confused first-time players; `53ef480` P2.26: let the host leave a forfeit for the lobby; explain an empty deck; `6adcc3e` P2.26: add a Playwright end-to-end suite for the player flows; the docs commit with this entry. None pushed.
+- **Verified:**
+  - `pnpm typecheck` exit 0. `pnpm test`: `Test Files  11 passed (11)`, `Tests  132 passed (132)` (was 10 and 128; the new file is `src/client/roomSync.test.ts`, and none is in `e2e/`). Each partial commit was typechecked and tested on its own tree, exported from the index to a scratch folder.
+  - `pnpm install --frozen-lockfile` accepts the lockfile.
+  - `E2E_BASE_URL=http://localhost:3001 pnpm test:e2e`, three runs in a row: `4 passed (1.2m)`, `4 passed (56.5s)`, `4 passed (1.1m)` (a run just before also passed, `4 passed (1.0m)`).
+  - Earlier versions of the suite played a Hivemind round and failed 3 times out of 4: the dev server stalled for 10–60 s (the machine had 0.1–0.8 GB of free memory and the server process was mostly paged out), so answers landed after the 10 s cutoff, and once the host role moved during a stall. Hence Deck + Jury and the long waits (D-051).
+  - Test data on the Neon `dev` branch: rooms LC48 (exploration) and one room per e2e run, with test names (Tobi, Ada, Bola); they expire like any room. No `/admin` content added, and no admin account created (the optional studio check was skipped).
+- **Half-done:** nothing for P2.26. Not verified: real phones (P2.17, P2.18 phone check); the other six linked modes, the eliminated-player screens and the Fake Olodo speaking order in automation (checked by hand once, P2.31). The dev database has no packs, prompts or stems, so every round uses the built-in content and Word Chain repeats "STR-" until P2.06 seeds it.
+- **Next:** P2.19. For the user: D-051, P2.28 and P2.29.
 
 ### 2026-12-05 — Claude Code (Sonnet 5.5) — P2.18
 - **Changed:**
@@ -422,7 +453,7 @@ Newest first. Use the template in AGENT_RULES.md §3.
 
 Known-bug tests still marked `it.fails` in `src/lib/roomEngine.test.ts`: 7 of 7. Their fixes are P1.03, P1.06 (two tests), P1.09 and P1.10 (three tests).
 
-## Phase 2 — Move to Vercel + Neon, then build the real web product (6/26)
+## Phase 2 — Move to Vercel + Neon, then build the real web product (7/31)
 
 - [ ] P2.01 — Create the hosting accounts · needs user — PARTLY DONE: Neon project created 2026-12-05 (D-039); Vercel and Blob still to create
 - [x] P2.02 — Payload on Postgres and Vercel Blob — on branch `phase2-hosting-move`
@@ -449,7 +480,12 @@ Known-bug tests still marked `it.fails` in `src/lib/roomEngine.test.ts`: 7 of 7.
 - [ ] P2.23 — `/studio` keeps live operations, with real numbers
 - [ ] P2.24 — Decide the open game rules · needs user
 - [ ] P2.25 — Word Chain validation as decided
-- [ ] P2.26 — End-to-end browser test of the player flows — IN PROGRESS (Claude Code (Sonnet 5.5), 2026-12-05)
+- [x] P2.26 — End-to-end browser test of the player flows — on branch `phase2-hosting-move`
+- [ ] P2.27 — Leaving a room really leaves it
+- [ ] P2.28 — Decide the Fake Olodo vote edge cases · needs user
+- [ ] P2.29 — Host failover after a server stall · needs user
+- [ ] P2.30 — Time a room request from when it arrives
+- [ ] P2.31 — End-to-end coverage of every linked mode
 
 ## Phase 3 — Harden, then launch publicly on the web (0/14)
 
@@ -498,3 +534,8 @@ Work found after 2026-11-27 goes here first, then into PLAN.md with the next fre
 
 - 2026-12-05, Claude Code (Sonnet 5.5), P2.09: the app connects to Postgres as the table owner, so it could drop the audit trigger; a separate app role closes that (`src/migrations/20261205_073700_roles_audit.ts`). Added as P3.14.
 - 2026-12-05, Claude Code (Sonnet 5.5), user request: play every player flow end to end in real browsers, fix what is broken and leave a repeatable Playwright test (`e2e/`). Takes P3.08 step 1 early. Added as P2.26.
+- 2026-12-05, Claude Code (Sonnet 5.5), P2.26: "Leave room" only forgets the seat on the phone; the seat stays in the room and guests cannot leave mid-match (`src/client/PlayerDeviceFrame.tsx` `leavePartyRoom`, engine). Added as P2.27.
+- 2026-12-05, Claude Code (Sonnet 5.5), P2.26: in Fake Olodo the impostor is struck along with the group when an innocent is framed, and vote ties go to the lowest player ID (G-005, `resolveFakeOlodoVotes`). Needs the user. Added as P2.28.
+- 2026-12-05, Claude Code (Sonnet 5.5), P2.26: a server stall over 20 s moves the host role to whichever phone is answered first (G-021, `evaluateRoomTimeouts`). Needs the user. Added as P2.29.
+- 2026-12-05, Claude Code (Sonnet 5.5), P2.26: room requests take their time after loading Payload and the catalog, so a slow or cold server judges in-time taps late (`src/app/api/rooms/roomContext.ts`). Added as P2.30.
+- 2026-12-05, Claude Code (Sonnet 5.5), P2.26: the e2e suite plays one linked mode; the other six, the eliminated-player screens and the Fake Olodo speaking order were checked by hand once (`e2e/`). Added as P2.31, after P3.08.

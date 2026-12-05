@@ -70,6 +70,7 @@
 | [D-034](#d-034--room-expiry-from-the-last-real-action) | Room expiry from the last real action | Proposed | 2026-11-27 |
 | [D-035](#d-035--shuffled-content-deck-stored-with-the-room) | Shuffled content deck stored with the room | Proposed | 2026-11-27 |
 | [D-036](#d-036--one-strike-threshold-limit-in-code-15) | One strike-threshold limit in code (1–5) | Proposed | 2026-11-27 |
+| [D-051](#d-051--end-to-end-test-and-room-sync-details-beyond-the-plan) | End-to-end test and room sync: details beyond the plan | Proposed | 2026-12-05 |
 | [G-001](#g-001--core-loop-strike-safe-forfeit-next-round) | Core loop: strike, safe forfeit, next round | Accepted — current behaviour | 2026-11-27 |
 | [G-002](#g-002--elimination-and-victory-last-player-standing) | Elimination and victory: last player standing | Accepted — current behaviour | 2026-11-27 |
 | [G-003](#g-003--strike-threshold-limits) | Strike threshold limits | Proposed — needs decision | 2026-11-27 |
@@ -1084,3 +1085,31 @@ All G entries marked "current behaviour" describe the code at commit `86de750`. 
 - **Consequences:** the game CSS is 2,698 lines, down from 4,367, and `/` ships no studio CSS. Admin pages may still load game CSS (the root layout imports it).
 - **Revisit when:** P2.19 (accessibility), P2.20 (offline Pass & Play), or real icon artwork exists (P4.05).
 - **Links:** P2.18, D-048, D-049
+
+## D-051 — End-to-end test and room sync: details beyond the plan
+
+- **Status:** Proposed
+- **Date:** 2026-12-05
+- **Decided by:** agent design in P2.26; not yet reviewed by the user.
+- **Context:** P2.26 played every player flow in real browsers, fixed what broke and added a Playwright suite. The plan leaves these choices open.
+- **Decision:**
+  - Room sync on phones and TVs (`src/client/roomSync.ts`):
+    - one poll in flight per screen; a poll that has not answered after 10 s is dropped, so a hung request never stops polling;
+    - an older version of the same room never replaces a newer one on screen (`newerRoom`); equal versions replace, so presence and timer updates still show;
+    - a poll that answers after the player left is ignored;
+    - a TV shares one pending viewer-token request, so one TV never takes both TV slots.
+  - Built-in rounds, used while no party pack is published, name what to answer: Bomb Link "NAME A FOOD", Hivemind "NAME A FRUIT", and Fib & Flame as a group roast ("Finish the sentence…"), because it has no true answer. These stand in for content and do not replace the admin's packs.
+  - Screens show play controls only to seats the engine lets act (`seatCan`): eliminated players see "YOU'RE OUT THIS MATCH" instead of vote, answer, bluff or jury buttons, and in Fake Olodo only the speaker gets the clue box.
+  - The host can return the room to the lobby from the forfeit screen ("Back to lobby (switch game)"); the engine already allowed it.
+  - The Classic Prompt deck will not start while the picked categories hold no live cards, and says why.
+  - The e2e suite:
+    - `@playwright/test` 1.65.2 on the installed Google Chrome (`channel: 'chrome'`), so nothing is downloaded;
+    - it runs against a server that is already up (`E2E_BASE_URL`, default http://localhost:3000) and never starts one; one worker;
+    - waits are long (90 s per check, 10 min per test), because on this 2-core, low-memory machine the dev server stalls for 10–60 s;
+    - the linked flow plays Deck + Jury: whether the jurors' OLODO taps land or the round's timer runs out, the hot seat takes the strike, so the outcome does not depend on beating a timer;
+    - host-only controls are looked up on whichever phone holds the host seat, since a stall over 20 s can move it (G-021);
+    - the TV waits on `about:blank` during the round, to keep one page fewer polling;
+    - each run leaves a few rooms on the dev database; they expire like any room.
+- **Consequences:** the suite does not prove the other six linked modes, the eliminated-player screens or the Fake Olodo speaking order; those were checked by hand once (P2.31 adds them). A flow that only fails when a timer is beaten by a few seconds can pass the suite.
+- **Revisit when:** P3.08 runs the suite on CI against previews, or the dev machine gets more memory.
+- **Links:** P2.26, P2.31, P3.08, G-021, `e2e/`, `playwright.config.ts`, `src/client/roomSync.ts`

@@ -23,7 +23,7 @@ Olodo Uprising is a phone party game, with Pass & Play on one phone and Linked P
 | --- | --- | --- | --- |
 | 0 | Foundation: git, CI, engine tests, content backup, hosting decision | P0.01–P0.08 | Code done; ~½ day of user time left |
 | 1 | Fix the 12 launch blockers on Figma Make; private 3-phone test | P1.01–P1.21 | ~12–16 developer-days |
-| 2 | Move to Vercel + Neon, then build the real web product | P2.01–P2.25 | ~30–40 developer-days |
+| 2 | Move to Vercel + Neon, then build the real web product | P2.01–P2.31 | ~30–40 developer-days |
 | 3 | Harden, then launch publicly on the web | P3.01–P3.13 | ~12–18 developer-days, plus legal review |
 | 4 | Android and iOS apps, closed testing, store release | P4.01–P4.13 | ~20–30 developer-days, plus store review time |
 | Scale | WebSockets when load demands it | S.01–S.05 | ~6–10 developer-days |
@@ -1330,6 +1330,54 @@ Olodo Uprising is a phone party game, with Pass & Play on one phone and Linked P
 - `pnpm typecheck` and `pnpm test` pass, and `pnpm test` runs no e2e spec.
 - Each bug found is fixed with a test, or listed as a new task.
 **Depends on:** P2.17
+**Size:** M
+**Needs user?** no
+
+### P2.27 — Leaving a room really leaves it
+**Why:** found in P2.26. "Leave room" only forgets the seat on the phone. The seat stays in the room (shown AFK after 12 s) until the host removes it, it still counts for the strike rounds and the host-failover pick, and a guest has no leave button once a match starts. If the host leaves, nobody can manage the room until failover (G-021).
+**Files/areas:** `src/shared/game/actionRules.ts`, `src/server/engine/roomEngine.ts` (a `LEAVE_ROOM` action next to `REMOVE_PLAYER`), `src/client/PlayerDeviceFrame.tsx` (`leavePartyRoom`), `src/client/LinkedPartyViews.tsx`
+**Steps:**
+1. Add `LEAVE_ROOM` for any seat: remove the seat the way `REMOVE_PLAYER` does (G-024 covers a key seat mid-round), and hand the host role to the longest-seated human when the host leaves.
+2. The phone sends it before forgetting the seat; a failed send still forgets the seat locally.
+3. Offer "Leave room" during a match too, behind a confirm `<dialog>`.
+**Acceptance:** engine tests for a guest leaving, the host leaving (handover) and the last human leaving; the e2e suite gains a leave step.
+**Depends on:** P2.26
+**Size:** M
+**Needs user?** no
+
+### P2.28 — Decide the Fake Olodo vote edge cases
+**Why:** found in P2.26, and G-005 (Accepted) is what the code does. When the group frames an innocent player, "every player who voted for that innocent" takes a strike, so the impostor who joined the framing is struck too, although fooling the group is the impostor's goal. Vote ties go to "the first target counted", but the room is stored as JSONB, which reorders the vote keys, so in practice ties go to the lowest player ID.
+**Files/areas:** [DECISIONS.md](DECISIONS.md) G-005; `src/server/engine/roomEngine.ts` (`resolveFakeOlodoVotes`)
+**Steps:** the user decides (1) whether the impostor is spared when an innocent is framed and (2) how ties break (for example a random pick, or a revote); an agent records a new G-entry and implements it with tests.
+**Acceptance:** a G-entry supersedes the relevant G-005 rows, and engine tests cover both cases.
+**Depends on:** none
+**Size:** S
+**Needs user?** yes (game rule)
+
+### P2.29 — Host failover after a server stall
+**Why:** found in P2.26. G-021 (Proposed) moves the host role after 20 s without a host heartbeat. When the server itself stalls for over 20 s (seen on the dev machine; on Vercel a cold start or a slow database could do it), every seat looks gone, and the host role goes to whichever phone's poll is answered first. The host can lose the role without having left.
+**Files/areas:** `src/server/engine/roomEngine.ts` (host failover in `evaluateRoomTimeouts`), [DECISIONS.md](DECISIONS.md) G-021
+**Steps:** propose a rule that only fails over when the host lags the other seats (for example: the host is unseen for 20 s while another human was seen in the last 10 s *before* this request), get the user's answer on G-021, then implement it with tests.
+**Acceptance:** an engine test where all seats are stale keeps the host; the existing failover tests still pass.
+**Depends on:** G-021 accepted or replaced
+**Size:** S
+**Needs user?** yes (G-021 is Proposed)
+
+### P2.30 — Time a room request from when it arrives
+**Why:** found in P2.26. `roomContext()` (`src/app/api/rooms/roomContext.ts`) reads `Date.now()` after loading Payload and the catalog. On a cold start or a slow server, a tap that arrived in time is judged late, and the phase timers count from the late time.
+**Files/areas:** `src/app/api/rooms/roomContext.ts`, the room route handlers
+**Steps:** take `now` first, before any await; keep one `now` per request.
+**Acceptance:** a route test with a slow catalog load shows the action judged at its arrival time.
+**Depends on:** none
+**Size:** S
+**Needs user?** no
+
+### P2.31 — End-to-end coverage of every linked mode
+**Why:** the P2.26 suite plays one mode, Deck + Jury, because its outcome does not depend on beating a timer, and the dev machine stalls for 10–60 s. Fake Olodo, Bomb Link, Hivemind, Fib & Flame, Crossfire and Word Chain + Jury, the eliminated-player screens and the Fake Olodo speaking order were checked by hand once in P2.26, with no automated test.
+**Files/areas:** `e2e/`
+**Steps:** once the suite runs on a fast machine (P3.08's CI on previews), add one round per mode, with assertions that hold whichever path the timers take, plus a match where a player is eliminated.
+**Acceptance:** each linked mode has a spec that passes 3 runs in a row on CI.
+**Depends on:** P3.08
 **Size:** M
 **Needs user?** no
 

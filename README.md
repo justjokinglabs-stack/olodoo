@@ -42,6 +42,8 @@ Then, with `V="volta run --node 24.22.3 npx -y pnpm@10.34.3"`:
 
 Leave `BLOB_READ_WRITE_TOKEN` empty locally: uploads then go to the local disk instead of Vercel Blob. After any change to a collection or global, run `$V payload migrate:create <name>` and commit the new files in `src/migrations/`. Production runs `payload migrate` before `build` (P2.07).
 
+**End-to-end tests (P2.26).** `$V test:e2e` plays the player flows in your installed Google Chrome (no browser download): one phone hosts, two join, a TV attaches, a round ends in a strike on every phone, plus Pass & Play and the `/?room=` link. It needs a dev server that is already running and never starts one; point it there with `E2E_BASE_URL` (default http://localhost:3000), for example `E2E_BASE_URL=http://localhost:3001 $V test:e2e`. Each run creates a few rooms on the database the server uses, so use the Neon `dev` branch or Docker, never `main`. `$V test` does not run these specs.
+
 ## Docs
 
 | File | What it holds |

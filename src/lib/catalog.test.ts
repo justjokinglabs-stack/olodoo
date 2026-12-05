@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import type { GameCatalog } from '@/types/olodo'
+import type { GameCatalog } from '@/shared/contract/types'
 
 const prompt = (id: string, active: boolean) => ({
   id,

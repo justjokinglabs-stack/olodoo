@@ -1,14 +1,14 @@
 'use server'
 
 import { headers } from 'next/headers'
-import { clampStrikeThreshold, clampToLimit, MECHANIC_LIMITS } from '@/lib/gameLimits'
+import { clampStrikeThreshold, clampToLimit, MECHANIC_LIMITS } from '@/shared/game/gameLimits'
 import { getPayloadClient } from '@/lib/payload'
 import { evaluateStemDensity } from '@/lib/stemDictionary'
 import type {
   CatalogMechanics,
   PartyPackMode,
   PromptCategory,
-} from '@/types/olodo'
+} from '@/shared/contract/types'
 
 export interface OpsActionResult {
   ok: boolean

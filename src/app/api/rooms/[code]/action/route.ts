@@ -1,4 +1,4 @@
-import { applyAction, bearerToken, readJsonBody, respond } from '@/lib/roomService'
+import { applyAction, bearerToken, readJsonBody, respond } from '@/server/rooms/roomService'
 import { roomContext } from '../../roomContext'
 
 export async function POST(

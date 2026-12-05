@@ -1,7 +1,7 @@
 import { randomBytes } from 'node:crypto'
 import { Pool } from 'pg'
 import { afterAll, describe, expect, it } from 'vitest'
-import type { AuthoritativeRoomData } from './roomEngine'
+import type { AuthoritativeRoomData } from '@/server/engine/roomEngine'
 import { memoryRoomRepo, postgresRoomRepo, roomExpiresAt, summarizeMatch, type RoomRepo } from './roomStore'
 
 const T0 = 1_000_000_000_000

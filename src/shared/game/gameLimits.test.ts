@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { canSeatAct } from './actionRules'
 import { clampStrikeThreshold, clampToLimit, MECHANIC_LIMITS, STRIKE_THRESHOLD, STRIKE_THRESHOLD_OPTIONS } from './gameLimits'
-import { applyRoomAction, type AuthoritativeRoomData } from './roomEngine'
-import type { GameCatalog } from '@/types/olodo'
+import { applyRoomAction, type AuthoritativeRoomData } from '@/server/engine/roomEngine'
+import type { GameCatalog } from '@/shared/contract/types'
 
 describe('strike threshold limit (P1.04)', () => {
   it('clamps to one range, with the default for non-numbers', () => {

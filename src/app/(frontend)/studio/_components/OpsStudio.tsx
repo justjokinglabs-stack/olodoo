@@ -3,8 +3,8 @@
 import { useEffect, useState, useTransition, type ChangeEvent } from 'react'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
-import { Icon, Sticker, type IconName } from './ArcadePrimitives'
-import { MECHANIC_LIMITS, STRIKE_THRESHOLD, STRIKE_THRESHOLD_OPTIONS } from '@/lib/gameLimits'
+import { Icon, Sticker, type IconName } from '@/client/ArcadePrimitives'
+import { MECHANIC_LIMITS, STRIKE_THRESHOLD, STRIKE_THRESHOLD_OPTIONS } from '@/shared/game/gameLimits'
 import { evaluateStemDensity } from '@/lib/stemDictionary'
 import {
   addStemOpsAction,
@@ -23,7 +23,7 @@ import type {
   GameCatalog,
   PartyPackMode,
   PromptCategory,
-} from '@/types/olodo'
+} from '@/shared/contract/types'
 
 function parseCsvMatrix(csvText: string): string[][] {
   const rows: string[][] = []

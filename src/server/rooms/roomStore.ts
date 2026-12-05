@@ -1,5 +1,5 @@
 import type { Pool } from 'pg'
-import { ENGINE_VERSION, type AuthoritativeRoomData } from './roomEngine'
+import { ENGINE_VERSION, type AuthoritativeRoomData } from '@/server/engine/roomEngine'
 
 export interface StoredRoom {
   /** The room code: live_rooms is keyed by it. */

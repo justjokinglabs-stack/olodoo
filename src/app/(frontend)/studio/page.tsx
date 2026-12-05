@@ -1,7 +1,7 @@
 import { headers } from 'next/headers'
 import { redirect } from 'next/navigation'
 import { userHasRole } from '@/access/hasRole'
-import { OpsStudio } from '@/components/OpsStudio'
+import { OpsStudio } from './_components/OpsStudio'
 import { getPayloadClient } from '@/lib/payload'
 import { getServerCatalog } from '@/lib/serverCatalog'
 import { getRecentAuditLogs, listRecentActiveRooms } from '@/lib/studioData'

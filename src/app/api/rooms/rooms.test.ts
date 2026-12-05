@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import type { GameCatalog } from '@/types/olodo'
-import { memoryRoomRepo, type RoomRepo } from '@/lib/roomStore'
+import type { GameCatalog } from '@/shared/contract/types'
+import { memoryRoomRepo, type RoomRepo } from '@/server/rooms/roomStore'
 
 // The routes run for real; only the platform wiring (Payload, cached catalog) is swapped out.
 const ctx = vi.hoisted(() => ({

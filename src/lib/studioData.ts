@@ -2,7 +2,7 @@ import 'server-only'
 import type { PostgresAdapter } from '@payloadcms/db-postgres'
 import { getPayloadClient } from './payload'
 import type { Admin } from '@/payload-types'
-import type { ActiveRoomSummary, CatalogAuditEntry, LinkedGameMode } from '@/types/olodo'
+import type { ActiveRoomSummary, CatalogAuditEntry, LinkedGameMode } from '@/shared/contract/types'
 
 /** Read as the signed-in admin: audit logs are admin-only (D-016) and never part of the catalog. */
 export async function getRecentAuditLogs(user: Admin): Promise<CatalogAuditEntry[]> {

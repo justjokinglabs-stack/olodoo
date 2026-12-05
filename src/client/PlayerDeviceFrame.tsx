@@ -9,12 +9,12 @@ import {
   type IconName,
 } from './ArcadePrimitives'
 import { LinkedRoomScreen, PartyHubScreen } from './LinkedPartyViews'
-import { playArcadeSfx } from '@/lib/arcadeAudio'
+import { playArcadeSfx } from './arcadeAudio'
 import {
   clampStrikeThreshold,
   STRIKE_THRESHOLD,
   STRIKE_THRESHOLD_OPTIONS,
-} from '@/lib/gameLimits'
+} from '@/shared/game/gameLimits'
 import type {
   CatalogPrompt,
   LinkedGameMode,
@@ -22,7 +22,7 @@ import type {
   PromptCategory,
   PublicCatalog,
   RoomSessionCredentials,
-} from '@/types/olodo'
+} from '@/shared/contract/types'
 
 type LocalScreen =
   | 'landing'

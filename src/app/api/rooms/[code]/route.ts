@@ -1,4 +1,4 @@
-import { bearerToken, getRoomState, respond } from '@/lib/roomService'
+import { bearerToken, getRoomState, respond } from '@/server/rooms/roomService'
 import { roomContext } from '../roomContext'
 
 export async function GET(

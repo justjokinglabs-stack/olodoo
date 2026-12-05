@@ -8,9 +8,9 @@ import {
   RoomCodeMatrixSvg,
   Sticker,
 } from './ArcadePrimitives'
-import { canSeatAct } from '@/lib/actionRules'
-import { playArcadeSfx } from '@/lib/arcadeAudio'
-import { STRIKE_THRESHOLD_OPTIONS } from '@/lib/gameLimits'
+import { canSeatAct } from '@/shared/game/actionRules'
+import { playArcadeSfx } from './arcadeAudio'
+import { STRIKE_THRESHOLD_OPTIONS } from '@/shared/game/gameLimits'
 import type {
   LinkedGameMode,
   ProjectedBombLinkState,
@@ -20,7 +20,7 @@ import type {
   ProjectedHivemindState,
   ProjectedJuryModeState,
   ProjectedRoomState,
-} from '@/types/olodo'
+} from '@/shared/contract/types'
 
 /** Same rule the engine applies (ACTION_RULES): hide buttons this seat would only get an error from. */
 function seatCan(room: ProjectedRoomState, type: string) {

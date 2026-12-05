@@ -1,5 +1,5 @@
-import { clampStrikeThreshold } from '@/lib/gameLimits'
-import { bearerToken, hostRoom, joinRoom, readJsonBody, respond, RoomError } from '@/lib/roomService'
+import { clampStrikeThreshold } from '@/shared/game/gameLimits'
+import { bearerToken, hostRoom, joinRoom, readJsonBody, respond, RoomError } from '@/server/rooms/roomService'
 import { roomContext } from './roomContext'
 
 export async function POST(request: Request) {

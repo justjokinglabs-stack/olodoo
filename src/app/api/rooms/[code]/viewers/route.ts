@@ -1,4 +1,4 @@
-import { addViewer, respond } from '@/lib/roomService'
+import { addViewer, respond } from '@/server/rooms/roomService'
 import { roomContext } from '../../roomContext'
 
 export async function POST(

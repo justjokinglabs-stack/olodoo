@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import type { GameCatalog, LinkedGameMode, RoomPlayer } from '@/types/olodo'
+import type { GameCatalog, LinkedGameMode, RoomPlayer } from '@/shared/contract/types'
 import {
   applyRoomAction,
   dealModeRound,

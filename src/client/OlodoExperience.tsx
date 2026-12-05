@@ -9,7 +9,7 @@ import type {
   ProjectedRoomState,
   PublicCatalog,
   RoomSessionCredentials,
-} from '@/types/olodo'
+} from '@/shared/contract/types'
 
 type ExperienceMode = 'solo' | 'linkedStage' | 'tvStage'
 

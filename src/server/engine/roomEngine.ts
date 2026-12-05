@@ -1,6 +1,6 @@
 import crypto from 'node:crypto'
-import { ACTION_RULES } from './actionRules'
-import { clampStrikeThreshold } from './gameLimits'
+import { ACTION_RULES } from '@/shared/game/actionRules'
+import { clampStrikeThreshold } from '@/shared/game/gameLimits'
 import type {
   CatalogPartyPack,
   CatalogPrompt,
@@ -13,7 +13,7 @@ import type {
   ProjectedModeState,
   ProjectedRoomState,
   RoomPlayer,
-} from '@/types/olodo'
+} from '@/shared/contract/types'
 
 const ROOM_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
 const AVATAR_COLORS: RoomPlayer['color'][] = [

@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
-import type { GameCatalog } from '@/types/olodo'
-import { evaluateRoomTimeouts, type AuthoritativeRoomData } from './roomEngine'
+import type { GameCatalog } from '@/shared/contract/types'
+import { evaluateRoomTimeouts, type AuthoritativeRoomData } from '@/server/engine/roomEngine'
 import { memoryRoomRepo, type MatchSummary, type RoomRepo } from './roomStore'
 import {
   addViewer,

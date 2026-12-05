@@ -5,7 +5,7 @@ import type {
   ProjectedRoomState,
   RoomPlayer,
   RoomSessionCredentials,
-} from '@/types/olodo'
+} from '@/shared/contract/types'
 import {
   applyRoomAction,
   createPlayerId,
@@ -16,7 +16,7 @@ import {
   sanitizeSafeText,
   stepAiBots,
   type AuthoritativeRoomData,
-} from './roomEngine'
+} from '@/server/engine/roomEngine'
 import { summarizeMatch, type RoomRepo } from './roomStore'
 
 /** A failure with an HTTP status and a stable code from the API contract (ARCHITECTURE "API v1"). */

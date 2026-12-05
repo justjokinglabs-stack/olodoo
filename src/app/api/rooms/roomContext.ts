@@ -1,7 +1,7 @@
 import type { PostgresAdapter } from '@payloadcms/db-postgres'
 import { getServerCatalog } from '@/lib/serverCatalog'
 import { getPayloadClient } from '@/lib/payload'
-import { postgresRoomRepo } from '@/lib/roomStore'
+import { postgresRoomRepo } from '@/server/rooms/roomStore'
 
 /** Platform wiring for the room routes. Tests mock this module to run the routes on a memory repo. */
 export async function roomContext() {

@@ -8,8 +8,8 @@ import {
   RoomCodeMatrixSvg,
   Sticker,
 } from './ArcadePrimitives'
-import { playArcadeSfx } from '@/lib/arcadeAudio'
-import type { ProjectedRoomState } from '@/types/olodo'
+import { playArcadeSfx } from './arcadeAudio'
+import type { ProjectedRoomState } from '@/shared/contract/types'
 
 const tokenKey = (code: string) => `olodo.viewer.${code}`
 

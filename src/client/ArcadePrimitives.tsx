@@ -1,8 +1,8 @@
 'use client'
 
 import { useMemo, type ReactNode } from 'react'
-import type { LinkedGameMode } from '@/types/olodo'
-import { encodeQrMatrix } from '@/lib/qrEncoder'
+import type { LinkedGameMode } from '@/shared/contract/types'
+import { encodeQrMatrix } from './qrEncoder'
 
 export type IconName =
   | 'arrow'

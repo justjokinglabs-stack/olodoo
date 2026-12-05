@@ -10,7 +10,7 @@ import type {
   GameCatalog,
   PartyPackMode,
   PromptCategory,
-} from '@/types/olodo'
+} from '@/shared/contract/types'
 
 const DEFAULT_MECHANICS: CatalogMechanics = {
   quickFireSeconds: 5,

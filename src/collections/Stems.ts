@@ -10,7 +10,8 @@ const isPayloadAdmin: Access = ({ req }) => req.user?.collection === 'admins'
 export const Stems: CollectionConfig = {
   slug: 'stems',
   access: {
-    read: () => true,
+    // Admins see drafts; everyone else sees published documents only (P2.05).
+    read: ({ req }) => req.user?.collection === 'admins' || { _status: { equals: 'published' } },
     create: isPayloadAdmin,
     update: isPayloadAdmin,
     delete: isPayloadAdmin,
@@ -152,4 +153,6 @@ export const Stems: CollectionConfig = {
     },
   ],
   timestamps: true,
+  // P2.05: admins can save drafts; the game only reads published documents.
+  versions: { drafts: true, maxPerDoc: 25 },
 }

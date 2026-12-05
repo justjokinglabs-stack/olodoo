@@ -15,10 +15,10 @@
 ## Current status
 
 - **Last updated:** 2026-12-05, by: Claude Code (Sonnet 5.5)
-- **Current phase:** Phase 2 (D-007 accepted 2026-12-05). P2.02 and P2.04 are done and P2.03 is verified on a Neon `dev` branch, all on branch `phase2-hosting-move`; `main` stays deployable on Figma Make until the content export (P0.07) is done and the user approves the merge (D-040). 12 phase 1 tasks still wait on the Figma preview (P1.21).
-- **Last completed task:** P1.23 (removing a key seat mid-round), merged 2026-11-27, after phase 1 wave 2.
+- **Current phase:** Phase 2 (D-007 accepted 2026-12-05). P2.02, P2.04 and P2.05 are done and P2.03 is verified on a Neon `dev` branch, all on branch `phase2-hosting-move`; `main` stays deployable on Figma Make until the content export (P0.07) is done and the user approves the merge (D-040). 12 phase 1 tasks still wait on the Figma preview (P1.21).
+- **Last completed task:** P2.05 (versions and drafts on content), 2026-12-05, on branch `phase2-hosting-move`.
 - **Next task(s):**
-  - For agents: nothing left in phase 1 that needs no user input. Everything remaining needs the user or the Figma preview (P1.21).
+  - For agents: P2.08 (CI builds and checks migrations) or P2.09 (admin login, roles, audit log) on branch `phase2-hosting-move`. Their dependency P2.03 is done apart from the untested Docker path. P2.06 waits on P0.07. Nothing left in phase 1 needs no user input.
   - For the user: P0.07 first, then say how code reaches the Figma Make file (P1.21 needs it).
 - **Waiting on the user:**
   1. **P0.07: export the content out of Figma's database. Urgent: it is the only copy, with no backup.** Done from inside Figma Make by the account owner.
@@ -46,14 +46,29 @@
   - Run `pnpm typecheck` and `pnpm test`. This machine's global Node is 22, so run them through Volta:
     - `volta run --node 24.22.3 npx -y pnpm@10.34.3 typecheck`
     - `volta run --node 24.22.3 npx -y pnpm@10.34.3 test`
-  - Expected on 2026-11-27 after wave 1: `Test Files  5 passed (5)`, `Tests  73 passed (73)`, no expected fails.
+  - Expected on 2026-12-05 on branch `phase2-hosting-move` after P2.05: `Test Files  6 passed (6)`, `Tests  110 passed (110)`, no expected fails.
   - Agent worktrees under `.claude/worktrees/` are excluded from Vitest and tsc (`vitest.config.ts`, `tsconfig.json`).
   - CI (`.github/workflows/ci.yml`) runs the same two checks on every push.
-  - Do not run `pnpm dev` or `pnpm build` outside Figma Make before the hosting move (AGENT_RULES.md §6.6).
+  - On branch `phase2-hosting-move`, `pnpm dev` and `pnpm build` run against the Neon `dev` branch (README "Local development"), never Neon `main` (AGENT_RULES.md §6.6). On `main` they still run only inside Figma Make.
 
 ## Session log
 
 Newest first. Use the template in AGENT_RULES.md §3.
+
+### 2026-12-05 — Claude Code (Sonnet 5.5) — P2.05
+- **Changed:**
+  - Prompts, stems and party packs have `versions: { drafts: true, maxPerDoc: 25 }`; the game-mechanics global has `{ drafts: true, max: 25 }`.
+  - Prompts and stems `read` gives admins everything and everyone else `_status: published` only; the trusted pack read in `serverCatalog.ts` filters the same way.
+  - Ops Studio actions write `_status: 'published'`. `changesPublished()` in `revalidateCatalog.ts` skips revalidation for never-published draft saves, with 3 tests in `revalidateCatalog.test.ts`.
+  - Migration `20261205_065749_drafts` adds `_status` and the version status columns, and drops NOT NULL on the required content columns (Payload does this for every draft-enabled collection). The user said yes in chat before it was applied. Types regenerated. D-043. PLAN P2.05 step 2 corrected: `draft: false` alone does not hide never-published drafts.
+  - P2.05 builds on D-014 (Proposed), which the user started by asking for P2.05.
+- **Commits:** `0687490` (claim) and the P2.05 commit after it, on the branch.
+- **Verified:**
+  - `payload migrate` on Neon `dev`: "Migrated: 20261205_065749_drafts". Content rows before: 0 prompts, stems, packs and mechanics.
+  - Against `pnpm dev` with a throwaway local admin, via REST, 12/12 checks passed: a draft prompt stays off `/` on a fresh request and off the public API; publishing shows it on both; a draft edit over the published prompt leaves `/` on the published text; unpublishing removes it. The test prompt and admin were deleted afterwards, so the dev DB has 0 admins and first-register still works. 4 audit-log rows from the test remain.
+  - typecheck clean; tests: Test Files 6 passed (6), Tests 110 passed (110); `pnpm build` exit 0, 10 routes.
+- **Half-done:** none. The seed (P2.06) and the content import (P2.11) must write `_status: 'published'` (D-043). Nothing pushed.
+- **Next:** P2.08 or P2.09 on the same branch; P2.06 once P0.07's export exists.
 
 ### 2026-12-05 — Claude Code (Sonnet 5.5) — P2.04
 - **Changed:** Deleted `.figma/`, the `/.figma/make/[asset]` route, the GraphQL and GraphQL Playground routes, `src/lib/make-custom-code.tsx` and `src/lib/make-site-settings.ts` (the MCP `.well-known` route and `figma-image-loader.ts` went in P2.02). `layout.tsx` has static metadata, `noindex` kept until launch, no injected head or body code and no Google Analytics. `next.config.ts` lost the `FIGMA_*` env entries, `allowedDevOrigins`, `serverActions.allowedOrigins` and `output: 'standalone'`; `NEXT_PUBLIC_SITE_URL` comes from `PUBLIC_WEB_ORIGIN`. Package renamed `olodo-uprising`; `html-react-parser` removed. `.gitignore` and `.gitattributes` lost their Figma entries. `AGENTS.md` and AGENT_RULES §0, §1, §6.6 and §8 rewritten for the new platform (D-042); README updated.
@@ -183,13 +198,13 @@ Newest first. Use the template in AGENT_RULES.md §3.
 
 Known-bug tests still marked `it.fails` in `src/lib/roomEngine.test.ts`: 7 of 7. Their fixes are P1.03, P1.06 (two tests), P1.09 and P1.10 (three tests).
 
-## Phase 2 — Move to Vercel + Neon, then build the real web product (2/25)
+## Phase 2 — Move to Vercel + Neon, then build the real web product (3/25)
 
 - [ ] P2.01 — Create the hosting accounts · needs user — PARTLY DONE: Neon project created 2026-12-05 (D-039); Vercel and Blob still to create
 - [x] P2.02 — Payload on Postgres and Vercel Blob — on branch `phase2-hosting-move`
 - [ ] P2.03 — Local development on Docker Postgres, migrations in the build — BLOCKED: verified on a Neon `dev` branch; the Docker path is untested because Docker is not installed (branch `phase2-hosting-move`)
 - [x] P2.04 — Remove Figma-only code and rules — on branch `phase2-hosting-move`
-- [ ] P2.05 — Versions and drafts on content — IN PROGRESS (Claude Code (Sonnet 5.5), 2026-12-05), branch `phase2-hosting-move`
+- [x] P2.05 — Versions and drafts on content — on branch `phase2-hosting-move`
 - [ ] P2.06 — Idempotent seed script
 - [ ] P2.07 — Vercel project, environments and preview databases · needs user
 - [ ] P2.08 — CI builds and checks migrations

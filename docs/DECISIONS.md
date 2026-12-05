@@ -939,3 +939,19 @@ All G entries marked "current behaviour" describe the code at commit `86de750`. 
 - **Consequences:** `AGENTS.md` shrank from about 25.8 KB to about 4.5 KB, under Antigravity's 24 KB rule limit. `main` keeps the Figma rules until the branch is merged (D-040).
 - **Revisit when:** The branch is merged, or Vercel deploys start (P2.07).
 - **Links:** D-007, D-040, D-041, P2.04, AGENT_RULES §0, §6, §8
+
+## D-043 — Drafts on content: published-only reads, studio saves publish
+
+- **Status:** Accepted
+- **Date:** 2026-12-05
+- **Decided by:** agent design in P2.05. The user said yes in chat on 2026-12-05 ("Yes, apply it") to the drafts migration, whose question described the dropped NOT NULL constraints and studio saves publishing.
+- **Context:** P2.05 turns on drafts for prompts, stems, party packs and game mechanics. Payload's `_status` field defaults to `draft`, a never-published draft lives in the main table, and `find` does not filter on `_status`. With drafts on, Payload's Postgres adapter also drops NOT NULL from every required column so drafts can be incomplete.
+- **Decision:**
+  - Prompts and stems: `read` is open to admins, and everyone else gets `{ _status: { equals: 'published' } }`. The trusted party-pack read in `serverCatalog.ts` (it uses `overrideAccess: true`, D-016) adds the same `where`. Globals need no filter: draft saves never touch the row the game reads.
+  - Ops Studio server actions write `_status: 'published'`, so a studio save goes live at once as before. Drafts are an admin-panel feature.
+  - `changesPublished()` in `src/hooks/revalidateCatalog.ts` skips revalidation for saves of never-published drafts. It fires on publish, published edits, unpublish and delete, and on the first draft save over a published doc (an extra but harmless revalidation).
+  - `required` is enforced by Payload on publish, no longer by the database.
+  - The migration does not backfill `_status` on existing rows (no database had content). The seed (P2.06) and the content import (P2.11) must write `_status: 'published'` (D-014).
+- **Consequences:** Rows written outside Payload with no `_status` default to `draft` and stay hidden from the game. Audit logs record draft saves too.
+- **Revisit when:** P2.22 moves content editing to the admin, or P2.23 trims `/studio`.
+- **Links:** P2.05, D-014, D-016, `src/migrations/20261205_065749_drafts.ts`

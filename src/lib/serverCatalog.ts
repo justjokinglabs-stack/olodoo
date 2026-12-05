@@ -57,6 +57,8 @@ async function fetchCatalogUncached(): Promise<GameCatalog> {
     payload.find({
       collection: 'party-packs',
       overrideAccess: true,
+      // overrideAccess skips the access filter, so keep drafts out here (P2.05).
+      where: { _status: { equals: 'published' } },
       pagination: false,
       sort: 'code',
       depth: 0,

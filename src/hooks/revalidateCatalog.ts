@@ -12,6 +12,18 @@ type SluggedDoc = {
   letters?: string | null
   title?: string | null
   prompt?: string | null
+  _status?: 'draft' | 'published' | null
+}
+
+/**
+ * The game reads published documents only, so saving a never-published draft cannot change it (P2.05).
+ * Publishing, editing a published doc and unpublishing (draft over published) all can.
+ */
+export function changesPublished(
+  doc?: Pick<SluggedDoc, '_status'> | null,
+  previousDoc?: Pick<SluggedDoc, '_status'> | null,
+) {
+  return doc?._status !== 'draft' || previousDoc?._status === 'published'
 }
 
 function safeRevalidate(tags: string[]) {
@@ -34,7 +46,7 @@ export function createCatalogAfterChangeHook(options: {
 }): CollectionAfterChangeHook<SluggedDoc> {
   return async ({ doc, previousDoc, operation, req }) => {
     const { context, payload, user } = req
-    if (!context.disableRevalidate) {
+    if (!context.disableRevalidate && changesPublished(doc, previousDoc)) {
       const tags = [options.listTag, 'olodo-catalog']
       if (doc?.slug) tags.push(`${options.detailPrefix}:${doc.slug}`)
       if (previousDoc?.slug && previousDoc.slug !== doc?.slug) {
@@ -108,10 +120,11 @@ export function createCatalogAfterDeleteHook(options: {
 
 export const revalidateMechanicsGlobal: GlobalAfterChangeHook = async ({
   doc,
+  previousDoc,
   req,
 }) => {
   const { context, payload, user } = req
-  if (!context.disableRevalidate) {
+  if (!context.disableRevalidate && changesPublished(doc, previousDoc)) {
     safeRevalidate(['olodo-mechanics', 'olodo-catalog'])
   }
 

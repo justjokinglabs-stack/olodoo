@@ -155,4 +155,6 @@ export const PartyPacks: CollectionConfig = {
     },
   ],
   timestamps: true,
+  // P2.05: admins can save drafts; the game only reads published documents.
+  versions: { drafts: true, maxPerDoc: 25 },
 }

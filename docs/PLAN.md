@@ -904,9 +904,9 @@ Olodo Uprising is a phone party game, with Pass & Play on one phone and Linked P
 **Files/areas:** `src/collections/Prompts.ts`, `Stems.ts`, `PartyPacks.ts`, `src/globals/GameMechanics.ts`, `src/hooks/revalidateCatalog.ts`, `src/lib/catalog.ts`, `src/lib/serverCatalog.ts`
 **Steps:**
 1. Add `versions: { drafts: true, maxPerDoc: 25 }` to the four content configs, then `pnpm payload migrate:create drafts`.
-2. Catalog reads stay published-only (the default `draft: false`).
+2. Catalog reads stay published-only. `draft: false` alone is not enough: a never-published draft lives in the main table with `_status: 'draft'`, so public `read` access and the trusted pack read filter on `_status` (D-043).
 3. The revalidation hooks skip drafts and fire on publish, unpublish and delete.
-**Acceptance:** locally, saving a draft prompt leaves `/play` unchanged on a fresh request, and publishing it shows the change. The migration is committed.
+**Acceptance:** locally, saving a draft prompt leaves `/play` (today `/`, until P2.17) unchanged on a fresh request, and publishing it shows the change. The migration is committed.
 **Depends on:** P2.03
 **Size:** S
 **Needs user?** no

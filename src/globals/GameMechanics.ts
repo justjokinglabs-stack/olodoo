@@ -13,6 +13,8 @@ export const GameMechanics: GlobalConfig = {
     read: () => true,
     update: isPayloadAdmin,
   },
+  // P2.05: draft saves stay out of the main row the game reads.
+  versions: { drafts: true, max: 25 },
   admin: {
     group: 'System Safety',
   },

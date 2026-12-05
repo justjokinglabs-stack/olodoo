@@ -108,6 +108,8 @@ export async function savePromptOpsAction(input: {
       answersRequired,
       difficulty,
       active: Boolean(input.active),
+      // Studio saves go live at once; drafts are an admin-panel feature (P2.05).
+      _status: 'published' as const,
     }
 
     if (input.id && !input.id.startsWith('staged-')) {
@@ -194,6 +196,7 @@ export async function bulkImportPromptsOpsAction(
           answersRequired: row.answersRequired,
           difficulty: row.difficulty,
           active: true,
+          _status: 'published',
         },
       })
       created += 1
@@ -245,6 +248,7 @@ export async function addStemOpsAction(input: {
         chokeRate: 0,
         attemptsCount: 0,
         active: true,
+        _status: 'published',
       },
     })
     return {
@@ -307,6 +311,7 @@ export async function savePartyPackOpsAction(input: {
         timerSeconds: clampToLimit(MECHANIC_LIMITS.bluffPromptTimerSeconds, input.timerSeconds || undefined),
         difficulty: input.difficulty || 'Medium',
         active: true,
+        _status: 'published',
       },
     })
     return {
@@ -346,6 +351,7 @@ export async function saveMechanicsOpsAction(
     enableForfeitRandomizer: input.enableForfeitRandomizer !== false,
     enableAudioHaptics: input.enableAudioHaptics !== false,
     strictSafePlayMode: true,
+    _status: 'published' as const,
   }
 
   try {

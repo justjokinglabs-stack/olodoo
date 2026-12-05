@@ -236,6 +236,7 @@ export interface AdminAuthOperations {
  */
 export interface Admin {
   id: string;
+  roles?: ('admin' | 'editor' | 'operator')[] | null;
   createdBy?: {
     relationTo: 'admins';
     value: string | Admin;
@@ -524,6 +525,8 @@ export interface PartyRoom {
 export interface AuditLog {
   id: string;
   actorName: string;
+  actor?: (string | null) | Admin;
+  actorEmail?: string | null;
   actionCode: string;
   resourceKey: string;
   summary: string;
@@ -676,6 +679,7 @@ export interface PayloadLlmInstruction {
  * via the `definition` "admins_select".
  */
 export interface AdminsSelect<T extends boolean = true> {
+  roles?: T;
   createdBy?: T;
   updatedBy?: T;
   updatedAt?: T;
@@ -876,6 +880,8 @@ export interface PartyRoomsSelect<T extends boolean = true> {
  */
 export interface AuditLogsSelect<T extends boolean = true> {
   actorName?: T;
+  actor?: T;
+  actorEmail?: T;
   actionCode?: T;
   resourceKey?: T;
   summary?: T;

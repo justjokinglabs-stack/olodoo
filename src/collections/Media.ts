@@ -1,16 +1,17 @@
-import type { Access, CollectionConfig } from 'payload'
+import type { CollectionConfig } from 'payload'
 
 import { createFolderField, createTagField } from 'payload'
+import { hasRole } from '../access/hasRole'
 
-const isPayloadAdmin: Access = ({ req }) => req.user?.collection === 'admins'
+const canEdit = hasRole('editor', 'admin')
 
 export const Media: CollectionConfig = {
   slug: 'media',
   access: {
     read: () => true,
-    create: isPayloadAdmin,
-    update: isPayloadAdmin,
-    delete: isPayloadAdmin,
+    create: canEdit,
+    update: canEdit,
+    delete: canEdit,
   },
   fields: [
     {

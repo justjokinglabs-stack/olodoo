@@ -1,20 +1,21 @@
-import type { Access, CollectionConfig } from 'payload'
+import type { CollectionConfig } from 'payload'
+import { hasRole } from '../access/hasRole'
 import {
   createCatalogAfterChangeHook,
   createCatalogAfterDeleteHook,
 } from '../hooks/revalidateCatalog'
 import { evaluateStemDensity } from '../lib/stemDictionary'
 
-const isPayloadAdmin: Access = ({ req }) => req.user?.collection === 'admins'
+const canEdit = hasRole('editor', 'admin')
 
 export const Stems: CollectionConfig = {
   slug: 'stems',
   access: {
-    // Admins see drafts; everyone else sees published documents only (P2.05).
+    // Signed-in staff (any role) see drafts; everyone else sees published documents only (P2.05).
     read: ({ req }) => req.user?.collection === 'admins' || { _status: { equals: 'published' } },
-    create: isPayloadAdmin,
-    update: isPayloadAdmin,
-    delete: isPayloadAdmin,
+    create: canEdit,
+    update: canEdit,
+    delete: canEdit,
   },
   admin: {
     useAsTitle: 'letters',
@@ -49,6 +50,7 @@ export const Stems: CollectionConfig = {
       createCatalogAfterDeleteHook({
         listTag: 'olodo-stems',
         detailPrefix: 'stem',
+        resourcePrefix: 'stem',
       }),
     ],
   },

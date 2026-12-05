@@ -4,6 +4,7 @@ import type {
   GlobalAfterChangeHook,
 } from 'payload'
 import { revalidatePath, revalidateTag } from 'next/cache'
+import { writeAudit } from './audit'
 
 type SluggedDoc = {
   id: string | number
@@ -39,14 +40,16 @@ function safeRevalidate(tags: string[]) {
   }
 }
 
+const resourceIdOf = (doc?: SluggedDoc | null) =>
+  doc?.code || doc?.letters || doc?.slug || String(doc?.id ?? 'record')
+
 export function createCatalogAfterChangeHook(options: {
   listTag: string
   detailPrefix: string
   resourcePrefix: string
 }): CollectionAfterChangeHook<SluggedDoc> {
   return async ({ doc, previousDoc, operation, req }) => {
-    const { context, payload, user } = req
-    if (!context.disableRevalidate && changesPublished(doc, previousDoc)) {
+    if (!req.context.disableRevalidate && changesPublished(doc, previousDoc)) {
       const tags = [options.listTag, 'olodo-catalog']
       if (doc?.slug) tags.push(`${options.detailPrefix}:${doc.slug}`)
       if (previousDoc?.slug && previousDoc.slug !== doc?.slug) {
@@ -55,50 +58,17 @@ export function createCatalogAfterChangeHook(options: {
       safeRevalidate(tags)
     }
 
-    if (!context.skipAudit && !context.disableAudit) {
-      const resourceId = doc?.code || doc?.letters || doc?.slug || String(doc?.id ?? 'record')
-      const actorName =
-        (user && 'email' in user && typeof user.email === 'string'
-          ? user.email.split('@')[0]
-          : null) || 'System'
-
-      try {
-        await payload.create({
-          collection: 'audit-logs',
-          overrideAccess: true,
-          req,
-          context: {
-            ...context,
-            skipAudit: true,
-            disableRevalidate: true,
-          },
-          data: {
-            actorName,
-            actionCode:
-              operation === 'create'
-                ? `${options.resourcePrefix.toUpperCase()}_CREATE`
-                : `${options.resourcePrefix.toUpperCase()}_UPDATE`,
-            resourceKey: `${options.resourcePrefix}.${resourceId}`,
-            summary:
-              doc?.title ||
-              doc?.prompt ||
-              doc?.letters ||
-              `Updated ${options.resourcePrefix} ${resourceId}`,
-            diffSnapshot: {
-              operation,
-              after: {
-                id: doc?.id,
-                slug: doc?.slug,
-                code: doc?.code,
-                letters: doc?.letters,
-              },
-            },
-          },
-        })
-      } catch {
-        // Do not block primary write if audit table is initializing
-      }
-    }
+    const resourceId = resourceIdOf(doc)
+    await writeAudit(req, {
+      actionCode: `${options.resourcePrefix.toUpperCase()}_${operation === 'create' ? 'CREATE' : 'UPDATE'}`,
+      resourceKey: `${options.resourcePrefix}.${resourceId}`,
+      summary:
+        doc?.title || doc?.prompt || doc?.letters || `Updated ${options.resourcePrefix} ${resourceId}`,
+      diffSnapshot: {
+        operation,
+        after: { id: doc?.id, slug: doc?.slug, code: doc?.code, letters: doc?.letters },
+      },
+    })
 
     return doc
   }
@@ -107,13 +77,23 @@ export function createCatalogAfterChangeHook(options: {
 export function createCatalogAfterDeleteHook(options: {
   listTag: string
   detailPrefix: string
+  resourcePrefix: string
 }): CollectionAfterDeleteHook<SluggedDoc> {
-  return async ({ doc, req: { context } }) => {
-    if (!context.disableRevalidate) {
+  return async ({ doc, req }) => {
+    if (!req.context.disableRevalidate) {
       const tags = [options.listTag, 'olodo-catalog']
       if (doc?.slug) tags.push(`${options.detailPrefix}:${doc.slug}`)
       safeRevalidate(tags)
     }
+
+    const resourceId = resourceIdOf(doc)
+    await writeAudit(req, {
+      actionCode: `${options.resourcePrefix.toUpperCase()}_DELETE`,
+      resourceKey: `${options.resourcePrefix}.${resourceId}`,
+      summary: `Deleted ${options.resourcePrefix} ${resourceId}`,
+      diffSnapshot: { operation: 'delete', before: { id: doc?.id, slug: doc?.slug, code: doc?.code, letters: doc?.letters } },
+    })
+
     return doc
   }
 }
@@ -123,42 +103,20 @@ export const revalidateMechanicsGlobal: GlobalAfterChangeHook = async ({
   previousDoc,
   req,
 }) => {
-  const { context, payload, user } = req
-  if (!context.disableRevalidate && changesPublished(doc, previousDoc)) {
+  if (!req.context.disableRevalidate && changesPublished(doc, previousDoc)) {
     safeRevalidate(['olodo-mechanics', 'olodo-catalog'])
   }
 
-  if (!context.skipAudit && !context.disableAudit) {
-    const actorName =
-      (user && 'email' in user && typeof user.email === 'string'
-        ? user.email.split('@')[0]
-        : null) || 'System'
-    try {
-      await payload.create({
-        collection: 'audit-logs',
-        overrideAccess: true,
-        req,
-        context: {
-          ...context,
-          skipAudit: true,
-          disableRevalidate: true,
-        },
-        data: {
-          actorName,
-          actionCode: 'MECHANICS_UPDATE',
-          resourceKey: 'mechanics.global',
-          summary: `Default strikes: ${doc?.defaultStrikeThreshold ?? 3}, Quick Fire: ${doc?.quickFireSeconds ?? 5}s`,
-          diffSnapshot: {
-            quickFireSeconds: doc?.quickFireSeconds,
-            defaultStrikeThreshold: doc?.defaultStrikeThreshold,
-            juryConsensusMode: doc?.juryConsensusMode,
-          },
-        },
-      })
-    } catch {
-      // Ignore during bootstrap
-    }
-  }
+  await writeAudit(req, {
+    actionCode: 'MECHANICS_UPDATE',
+    resourceKey: 'mechanics.global',
+    summary: `Default strikes: ${doc?.defaultStrikeThreshold ?? 3}, Quick Fire: ${doc?.quickFireSeconds ?? 5}s`,
+    diffSnapshot: {
+      quickFireSeconds: doc?.quickFireSeconds,
+      defaultStrikeThreshold: doc?.defaultStrikeThreshold,
+      juryConsensusMode: doc?.juryConsensusMode,
+    },
+  })
 
   return doc
 }

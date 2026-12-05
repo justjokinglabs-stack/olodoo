@@ -11,6 +11,9 @@ importers:
       '@payloadcms/db-postgres':
         specifier: 4.0.0-beta.11
         version: 4.0.0-beta.11(@cloudflare/workers-types@5.20261120.1)(payload@4.0.0-beta.11(graphql@16.15.0)(typescript@6.0.3))
+      '@payloadcms/email-resend':
+        specifier: 4.0.0-beta.11
+        version: 4.0.0-beta.11(payload@4.0.0-beta.11(graphql@16.15.0)(typescript@6.0.3))
       '@payloadcms/next':
         specifier: 4.0.0-beta.11
         version: 4.0.0-beta.11(@types/react@19.3.0)(graphql@16.15.0)(monaco-editor@0.55.1)(next@16.4.6(@types/node@24.12.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(sass@1.77.4))(payload@4.0.0-beta.11(graphql@16.15.0)(typescript@6.0.3))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(typescript@6.0.3)
@@ -1293,6 +1296,12 @@ packages:
 
   '@payloadcms/drizzle@4.0.0-beta.11':
     resolution: {integrity: sha512-FUeUruqSsGhGhqxoXEGRPQTB8/q4a0/XG9zil6As4BfQM/rFXbjDZ6p7+AaJHP7A0VELaeP0Ar7xJ9B7FWmAkQ==}
+    peerDependencies:
+      payload: 4.0.0-beta.11
+
+  '@payloadcms/email-resend@4.0.0-beta.11':
+    resolution: {integrity: sha512-N80BwKS+r7i8xjbnuOtTVNUV82Kr7wd0ob+VkjG8Q9m+JxhRInXyoMZZdo1Rrh/nJT/OnM/p7xxKS9sZHpLjGQ==}
+    engines: {node: ^24.22.3 || >=26.13.1}
     peerDependencies:
       payload: 4.0.0-beta.11
 
@@ -4127,6 +4136,10 @@ snapshots:
       - prisma
       - sql.js
       - sqlite3
+
+  '@payloadcms/email-resend@4.0.0-beta.11(payload@4.0.0-beta.11(graphql@16.15.0)(typescript@6.0.3))':
+    dependencies:
+      payload: 4.0.0-beta.11(graphql@16.15.0)(typescript@6.0.3)
 
   '@payloadcms/graphql@4.0.0-beta.11(graphql@16.15.0)(payload@4.0.0-beta.11(graphql@16.15.0)(typescript@6.0.3))(typescript@6.0.3)':
     dependencies:

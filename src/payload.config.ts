@@ -1,5 +1,6 @@
 import path from 'path'
 import { postgresAdapter } from '@payloadcms/db-postgres'
+import { resendAdapter } from '@payloadcms/email-resend'
 import { lexicalEditor } from '@payloadcms/richtext-lexical'
 import { vercelBlobStorage } from '@payloadcms/storage-vercel-blob'
 import { en as adminLanguage } from '@payloadcms/translations/languages/en'
@@ -68,6 +69,14 @@ export default buildConfig({
     push: false,
     migrationDir: path.resolve(dirname, 'migrations'),
   }),
+  // Password-reset email (P2.09). Without a key, Payload writes emails to the server log instead.
+  email: process.env.RESEND_API_KEY
+    ? resendAdapter({
+        apiKey: process.env.RESEND_API_KEY,
+        defaultFromAddress: process.env.EMAIL_FROM ?? '',
+        defaultFromName: 'Olodo Uprising',
+      })
+    : undefined,
   editor: lexicalEditor(),
   graphQL: { disable: true },
   // Payload 4 takes storage adapters under `storage`, not `plugins`.

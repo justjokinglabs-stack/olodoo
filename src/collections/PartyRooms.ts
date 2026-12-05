@@ -1,6 +1,5 @@
-import type { Access, CollectionConfig } from 'payload'
-
-const isPayloadAdmin: Access = ({ req }) => req.user?.collection === 'admins'
+import type { CollectionConfig } from 'payload'
+import { hasRole } from '../access/hasRole'
 
 /**
  * Server-authoritative linked-device rooms.
@@ -11,10 +10,11 @@ const isPayloadAdmin: Access = ({ req }) => req.user?.collection === 'admins'
 export const PartyRooms: CollectionConfig = {
   slug: 'party-rooms',
   access: {
-    read: isPayloadAdmin,
-    create: isPayloadAdmin,
-    update: isPayloadAdmin,
-    delete: isPayloadAdmin,
+    read: hasRole('admin', 'operator'),
+    // Rooms change only through the room engine (overrideAccess), never by hand (P2.09).
+    create: () => false,
+    update: () => false,
+    delete: () => false,
   },
   admin: {
     useAsTitle: 'roomCode',

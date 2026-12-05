@@ -1,5 +1,6 @@
 import { headers } from 'next/headers'
 import { redirect } from 'next/navigation'
+import { userHasRole } from '@/access/hasRole'
 import { OpsStudio } from '@/components/OpsStudio'
 import { getPayloadClient } from '@/lib/payload'
 import { getServerCatalog } from '@/lib/serverCatalog'
@@ -11,10 +12,12 @@ export default async function StudioPage() {
   const { user } = await payload.auth({ headers: await headers() })
   if (user?.collection !== 'admins') redirect('/admin/login?redirect=%2Fstudio')
 
+  // Rooms and the audit log are for admins and operators only (P2.09); editors get empty panels.
+  const seesOps = userHasRole(user, 'admin', 'operator')
   const [catalog, liveRooms, auditLogs] = await Promise.all([
     getServerCatalog(),
-    listRecentActiveRooms(),
-    getRecentAuditLogs(user),
+    seesOps ? listRecentActiveRooms() : [],
+    seesOps ? getRecentAuditLogs(user) : [],
   ])
   return (
     <OpsStudio

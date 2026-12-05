@@ -1,19 +1,20 @@
-import type { Access, CollectionConfig } from 'payload'
+import type { CollectionConfig } from 'payload'
+import { hasRole } from '../access/hasRole'
 import {
   createCatalogAfterChangeHook,
   createCatalogAfterDeleteHook,
 } from '../hooks/revalidateCatalog'
 
-const isPayloadAdmin: Access = ({ req }) => req.user?.collection === 'admins'
+const canEdit = hasRole('editor', 'admin')
 
 export const PartyPacks: CollectionConfig = {
   slug: 'party-packs',
   access: {
     // Packs hold secret words and true answers; the game reads them server-side (D-016).
-    read: isPayloadAdmin,
-    create: isPayloadAdmin,
-    update: isPayloadAdmin,
-    delete: isPayloadAdmin,
+    read: hasRole('editor', 'admin', 'operator'),
+    create: canEdit,
+    update: canEdit,
+    delete: canEdit,
   },
   admin: {
     useAsTitle: 'title',
@@ -32,6 +33,7 @@ export const PartyPacks: CollectionConfig = {
       createCatalogAfterDeleteHook({
         listTag: 'olodo-party-packs',
         detailPrefix: 'pack',
+        resourcePrefix: 'party_pack',
       }),
     ],
   },

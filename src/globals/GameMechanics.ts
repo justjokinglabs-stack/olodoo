@@ -1,7 +1,6 @@
-import type { Access, GlobalConfig } from 'payload'
+import type { GlobalConfig } from 'payload'
+import { hasRole } from '../access/hasRole'
 import { revalidateMechanicsGlobal } from '../hooks/revalidateCatalog'
-
-const isPayloadAdmin: Access = ({ req }) => req.user?.collection === 'admins'
 
 // Admin display only (no field, type or validation change); P2.24 decides what they mean.
 const unused = { readOnly: true, description: 'Not used by the game yet (see PLAN.md P2.24)' }
@@ -11,7 +10,7 @@ export const GameMechanics: GlobalConfig = {
   label: 'Game Mechanics',
   access: {
     read: () => true,
-    update: isPayloadAdmin,
+    update: hasRole('operator', 'admin'),
   },
   // P2.05: draft saves stay out of the main row the game reads.
   versions: { drafts: true, max: 25 },

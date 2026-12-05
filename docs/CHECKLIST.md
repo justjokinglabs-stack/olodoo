@@ -15,15 +15,15 @@
 ## Current status
 
 - **Last updated:** 2026-12-05, by: Claude Code (Sonnet 5.5)
-- **Current phase:** Phase 2 (D-007 accepted 2026-12-05). P2.02, P2.04, P2.05 and P2.08 are done, P2.03 is verified on a Neon `dev` branch, and P2.09 is built and verified except the Resend email, all on branch `phase2-hosting-move`; `main` stays deployable on Figma Make until the content export (P0.07) is done and the user approves the merge (D-040). 12 phase 1 tasks still wait on the Figma preview (P1.21).
+- **Current phase:** Phase 2 (D-007 accepted 2026-12-05). P2.02, P2.04, P2.05 and P2.08 are done, P2.03 is verified on a Neon `dev` branch, P2.09 is built and verified except the Resend email, and P2.10 is built and verified on Neon `dev` with its CI run still to come, all on branch `phase2-hosting-move`; `main` stays deployable on Figma Make until the content export (P0.07) is done and the user approves the merge (D-040). 12 phase 1 tasks still wait on the Figma preview (P1.21).
 - **Last completed task:** P2.08 (CI builds and checks migrations), 2026-12-05, on branch `phase2-hosting-move`.
 - **Next task(s):**
-  - For agents: P2.10 (rooms move to a `live_rooms` table) on branch `phase2-hosting-move`. Its dependencies P2.03 (apart from the untested Docker path) and P2.08 are done. P2.09 waits only on the Resend test below; P2.06 waits on P0.07. Nothing left in phase 1 needs no user input.
+  - For agents: finish P2.10 once its commits are pushed: check that the CI run passes the Postgres contract tests, then mark it done. Then P2.12 (folder boundaries), whose dependencies P2.04 and P2.10 will be done. P2.09 waits only on the Resend test below; P2.06 waits on P0.07; P2.11 needs the user. Nothing left in phase 1 needs no user input.
   - For the user: P0.07 first, then say how code reaches the Figma Make file (P1.21 needs it).
 - **Waiting on the user:**
   1. **P0.07: export the content out of Figma's database. Urgent: it is the only copy, with no backup.** Done from inside Figma Make by the account owner. The repo is now public: keep the export in the git-ignored `seed/` folder plus a backup outside the repo, and do not commit it.
      - P0.09: decide where the secret answers live (a private repo, outside git with an encrypted backup, or secret fields kept apart).
-  2. P2.09's last check: create the Resend account (ACCOUNTS.md "Resend") and put `RESEND_API_KEY` and `EMAIL_FROM` in the git-ignored `.env.local`; an agent then sends a test reset email. Also review D-045 (role details beyond the plan).
+  2. P2.09's last check: create the Resend account (ACCOUNTS.md "Resend") and put `RESEND_API_KEY` and `EMAIL_FROM` in the git-ignored `.env.local`; an agent then sends a test reset email. Also review D-045 and D-046 (role and live-room details beyond the plan).
   3. Review the phase 1 decisions marked Proposed (D-031–D-036, G-021, G-022) and accept or change them; G-003 (strike limit 1–5) and P1.27 (stem statistics) need a choice.
   4. Say how code moves from this repo into the Figma Make file. P1.21 needs it, and no doc records it yet.
   5. P1.19: test what a view-only Figma collaborator can do in `/admin`. This can be done now.
@@ -34,7 +34,7 @@
   7. Later: P1.13 (parallel-write proof on the Figma preview), P1.20 (confirm the schema range change), P1.21 (publish plus a 3-phone test).
 - **Known risks:**
   - Until P0.07 is done, Figma's beta database holds the only copy of the content, with no backup.
-  - Whether Figma's conditional `updateOne` is atomic is unproven (P1.13). If it is not, concurrent writes can still be lost until rooms move to Postgres (P2.10).
+  - Whether Figma's conditional `updateOne` is atomic is unproven (P1.13). If it is not, concurrent writes can still be lost on `main` until the D-040 merge; on `phase2-hosting-move`, rooms are in Postgres `live_rooms` with an atomic compare-and-set (P2.10).
   - Nothing runs end to end outside Figma Make before the hosting move. Phase 1 runtime behaviour is checked only on the Figma preview (P1.21), so bugs surface late.
   - Deploying phase 1 breaks seats in rooms live at that moment (old plaintext secrets never match the new hashes, and rooms without `lastActionAt` expire). Publish between games (D-032, D-034).
   - Phase 1 route handlers were only typechecked and run through Vitest with Payload mocked; the first real run is the Figma preview (P1.21).
@@ -47,14 +47,61 @@
   - Run `pnpm typecheck` and `pnpm test`. This machine's global Node is 22, so run them through Volta:
     - `volta run --node 24.22.3 npx -y pnpm@10.34.3 typecheck`
     - `volta run --node 24.22.3 npx -y pnpm@10.34.3 test`
-  - Expected on 2026-12-05 on branch `phase2-hosting-move` after P2.09: `Test Files  7 passed (7)`, `Tests  114 passed (114)`, no expected fails.
+  - Expected on 2026-12-05 on branch `phase2-hosting-move` after P2.10: `Test Files  8 passed (8)`, `Tests  123 passed (123)`, no expected fails. Without `DATABASE_URL` the Postgres half of the `RoomRepo` contract tests is skipped.
+  - To run the contract tests against the Neon `dev` branch: `volta run --node 24.22.3 node --env-file=.env.local node_modules/vitest/vitest.mjs run src/lib/roomStore.test.ts`. Expected: `Tests  13 passed (13)`. Never point it at Neon `main`.
   - Agent worktrees under `.claude/worktrees/` are excluded from Vitest and tsc (`vitest.config.ts`, `tsconfig.json`).
-  - CI (`.github/workflows/ci.yml`) runs the same two checks on every push. On branch `phase2-hosting-move` it also migrates a throwaway Postgres 18, fails on schema changes without a migration, and builds (P2.08).
+  - CI (`.github/workflows/ci.yml`) runs the same two checks on every push. On branch `phase2-hosting-move` it also migrates a throwaway Postgres 18 before the tests (so the contract tests run on it, P2.10), fails on schema changes without a migration, and builds (P2.08).
   - On branch `phase2-hosting-move`, `pnpm dev` and `pnpm build` run against the Neon `dev` branch (README "Local development"), never Neon `main` (AGENT_RULES.md §6.6). On `main` they still run only inside Figma Make.
 
 ## Session log
 
 Newest first. Use the template in AGENT_RULES.md §3.
+
+### 2026-12-05 — Claude Code (Sonnet 5.5) — P2.10
+- **Changed:**
+  - Migration `20261205_075139_live_rooms`:
+    - adds the `match-summaries` tables (generated);
+    - adds raw-SQL `live_rooms (code PK, version, status, state jsonb, expires_at, created_at, updated_at)` with an `expires_at` index;
+    - adds `room_presence (code → live_rooms ON DELETE CASCADE, seat_id, last_seen_at)`.
+  - `src/lib/roomStore.ts` is rewritten:
+    - `postgresRoomRepo(pool, saveMatchSummary)`: one SQL statement per write, with the compare-and-set `UPDATE … WHERE code = $1 AND version = $2`;
+    - a matching `memoryRoomRepo`, `roomExpiresAt` (D-018 limits moved here) and `summarizeMatch`;
+    - `payloadRoomRepo` is deleted.
+  - `roomService.ts`:
+    - expiry reads the stored `expiresAt`;
+    - heartbeats go to `touchPresence` (the `presence` write kind is gone);
+    - the first save into `victory` writes one match summary, and a failed summary is only logged;
+    - the sweep is `deleteExpired`.
+  - Engine: new `matchStartedAt` (set by START_MATCH) and `ENGINE_VERSION = 1`. `serializeRoomForDb` and `hydrateRoomDoc` are deleted.
+  - New `match-summaries` collection: read by admin and operator, written only by the room service.
+  - Routes use the Postgres repo (`roomContext.ts`). `/studio` lists unexpired rooms straight from `live_rooms` (`studioData.ts`). `party-rooms` is still registered but unused.
+  - CI runs `pnpm test` after `pnpm payload migrate`. `pg` and `@types/pg` 8.20.0 are added as dev dependencies.
+  - Docs: D-046 (Proposed); ARCHITECTURE's room write path.
+- **Tests changed:**
+  - The two P1.02 presence tests described the old design, a presence write on the room row. They now check that a heartbeat writes `room_presence` at most every 5 s with no room write or version bump, and that it still lands when every room write conflicts.
+  - The serializer round-trip test became a JSON round-trip test, because the serializers are gone.
+  - New: `roomStore.test.ts`, with 6 contract tests per repo plus `summarizeMatch`, and 2 match-summary tests in `roomService.test.ts`.
+- **Commits:** `ce3afcb` docs: claim P2.10; the P2.10 commit and this docs commit.
+- **Verified:**
+  - Typecheck clean. Tests: `Test Files  8 passed (8)`, `Tests  123 passed (123)`.
+  - Migration applied to the Neon `dev` branch; the drift check printed "Cancelled.".
+  - Contract tests against Neon `dev`: `Tests  13 passed (13)`. That includes "20 parallel writes from the same version: exactly one wins" on Postgres.
+  - End to end through the real routes on `pnpm dev` (12/12 PASS):
+    - host and join made a `live_rooms` row (version 2);
+    - a poll after 5 s wrote `room_presence` with version still 2;
+    - a TV screen attached and read the stage;
+    - START_MATCH, then REMOVE_PLAYER of the last opponent, gave `victory`;
+    - exactly one `match_summaries` row was written (fake_olodo, 1 player, winner Host, engine 1, no token in it);
+    - RETURN_TO_LOBBY wrote no second summary;
+    - the `/studio` query listed the room.
+
+    No server errors in the log. The test room and summary were deleted afterwards.
+  - `grep -rn "'party-rooms'" src` matches only `src/collections/PartyRooms.ts` and the generated `src/payload-types.ts`. The config imports the collection object, so it does not contain the string.
+- **Half-done:**
+  - The acceptance line "in CI, 20 parallel `updateIfVersion` calls on one row give exactly one success" needs these commits pushed. Then check that the CI run's test step passes with the `postgres` contract tests, and mark P2.10 done.
+  - The `/studio` page itself was not opened (it needs an admin login); its SQL was run directly.
+  - Uncommitted files: none after this commit.
+- **Next:** push (the user's OK), check CI, mark P2.10 done; then P2.12.
 
 ### 2026-12-05 — Claude Code (Sonnet 5.5) — P2.09
 - **Changed:**

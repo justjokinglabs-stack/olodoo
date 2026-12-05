@@ -992,3 +992,22 @@ All G entries marked "current behaviour" describe the code at commit `86de750`. 
 - **Consequences:** Audit entries written on any database are permanent, including test entries on the Neon `dev` branch. The app's database role owns the table and could still drop the trigger (P3.14).
 - **Revisit when:** P2.22 (content editing in the admin), P3.14, or a fourth role is needed.
 - **Links:** P2.09, P3.14, D-014, D-016, D-029, `src/migrations/20261205_073700_roles_audit.ts`
+
+## D-046 — Live rooms in Postgres: details beyond the plan
+
+- **Status:** Proposed
+- **Date:** 2026-12-05
+- **Decided by:** agent design in P2.10; not yet reviewed by the user.
+- **Context:** P2.10 moves rooms from the `party-rooms` collection to plain `live_rooms` and `room_presence` tables (D-009). Building it raised choices the plan leaves open.
+- **Decision:**
+  - `postgresRoomRepo(pool, saveMatchSummary)` sends parameterised SQL through Payload's own `pg` pool (`payload.db.pool`), not `payload.db.drizzle`. The contract tests can then run it on a plain `pg` Pool without booting Payload. `pg` and `@types/pg` 8.20.0, the versions the Postgres adapter already pins, are now direct dev dependencies.
+  - The tables are created by raw SQL in the migration and stay outside Payload's schema, so the drift check ignores them. `room_presence.code` references `live_rooms.code` with `ON DELETE CASCADE`.
+  - `expires_at` is computed on every write from the last action and status (D-018 limits, now in `roomStore.ts`), and a request after it gets 410. The sweep deletes rooms that expired over a day ago (still 5 per new room until P2.07).
+  - Presence: a poll at least 5 s after a seat was last seen upserts `room_presence`, outside the compare-and-set, so it never conflicts and never bumps `version`. Reads merge it into `players[].lastSeenAt` (the later time wins), which is what host failover reads.
+  - Match summaries: the first save that moves a room into `victory` writes one, after the room is saved. A failed summary is logged and does not fail the player's tap. `playerCount` counts seats at the end of the match. The winner rule copies the victory screen's. A new `matchStartedAt` on the room gives the start time, and `ENGINE_VERSION = 1` in `roomEngine.ts` is the engine version.
+  - `serializeRoomForDb` and `hydrateRoomDoc` are deleted (the room is stored as JSON). Their round-trip test became a JSON round-trip test on a started room.
+  - `/studio` lists unexpired rooms from `live_rooms` and selects only code, status, mode, player count, round and update time.
+  - CI runs `pnpm test` after `pnpm payload migrate`, so the contract tests also run against Postgres 18. Without `DATABASE_URL` (a plain local `pnpm test`), the Postgres half is skipped.
+- **Consequences:** `party-rooms` is still registered but nothing reads or writes it; P2.11 removes it. Rooms open at deploy time are lost in the move (they last 30 minutes at most).
+- **Revisit when:** P2.11 removes `party-rooms`, P2.13 versions the room state, or P2.23 builds the `/studio` numbers.
+- **Links:** P2.10, D-009, D-018, D-045, `src/lib/roomStore.ts`, `src/migrations/20261205_075139_live_rooms.ts`

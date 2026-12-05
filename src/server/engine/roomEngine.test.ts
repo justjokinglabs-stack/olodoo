@@ -538,6 +538,24 @@ describe('content deck', () => {
     for (let i = 0; i < 6; i += 1) expect(nextWord(room, left)).toBe('MOI MOI')
   })
 
+  it('with no published packs, the built-in rounds still say what to answer (P2.26)', () => {
+    const empty: GameCatalog = { ...catalog, partyPacks: [] }
+    const deal = (mode: LinkedGameMode) => {
+      const room = makeRoom(mode)
+      expect(applyRoomAction(room, 'p1', { type: 'START_MATCH' }, empty, NOW)).toEqual({})
+      return room
+    }
+    expect(modeState(deal('bomb_link'), 'bomb_link').categoryHint).toBe('NAME A FOOD')
+    const hive = modeState(deal('hivemind'), 'hivemind')
+    expect(hive.promptText).toMatch(/fruit/i)
+    expect(hive.quickSuggestions).toContain('Apple')
+    // No true answer to find, so the vote is for the funniest line and the prompt asks for one.
+    const fib = modeState(deal('fib_flame'), 'fib_flame')
+    expect(fib.isGroupRoast).toBe(true)
+    expect(fib.categoryHint).toBe('GROUP ROAST')
+    expect(fib.promptText).toMatch(/^Finish the sentence/)
+  })
+
   it('the first hot seat in a jury mode is random', () => {
     const firsts = new Set(
       Array.from({ length: 50 }, () => modeState(startedRoom('word_jury'), 'word_jury').activePlayerId),

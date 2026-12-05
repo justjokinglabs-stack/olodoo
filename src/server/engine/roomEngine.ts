@@ -318,12 +318,13 @@ export function dealModeRound(
     const maxMs = Math.max(minMs + 5000, mechanics.bombMaxFuseSeconds * 1000)
     const fuseDuration = crypto.randomInt(minMs, maxMs + 1)
 
+    // The built-in rounds below (no published pack) still name what to answer, so they are playable.
     return {
       kind: 'bomb_link',
-      categoryHint: pack?.categoryHint ?? 'RAPID RELAY',
+      categoryHint: pack?.categoryHint ?? 'NAME A FOOD',
       promptText:
         pack?.promptText ??
-        'Shout a valid answer out loud, then tap ANY player to fling the ticking bomb!',
+        'Shout a food nobody has said yet, then tap a friend to fling the bomb!',
       holderId: holder.id,
       previousHolderId: null,
       lastSpokenWord: null,
@@ -346,10 +347,9 @@ export function dealModeRound(
     return {
       kind: 'hivemind',
       phase: 'input',
-      categoryHint: pack?.categoryHint ?? 'SYNC OR SINK',
+      categoryHint: pack?.categoryHint ?? 'NAME A FRUIT',
       promptText:
-        pack?.promptText ??
-        'Lock in the exact same answer as the majority before the clock hits zero!',
+        pack?.promptText ?? 'Name a fruit. Lock in the same one as most of the group!',
       quickSuggestions: pack?.decoyOptions ?? ['Watermelon', 'Apple', 'Orange'],
       submissions: {},
       clusters: [],
@@ -367,10 +367,9 @@ export function dealModeRound(
       kind: 'fib_flame',
       phase: 'write_bluff',
       isGroupRoast,
-      categoryHint: pack?.categoryHint ?? 'BLUFF & VOTE',
-      promptText:
-        pack?.promptText ??
-        'Write a convincing fake answer to trap your friends!',
+      // Without a pack there is no true answer, so the built-in round is a group roast.
+      categoryHint: pack?.categoryHint ?? 'GROUP ROAST',
+      promptText: pack?.promptText ?? 'Finish the sentence: the real reason the party started late is…',
       truthAnswer: isGroupRoast ? null : (pack?.truthAnswer ?? null),
       bluffs: {},
       options: [],

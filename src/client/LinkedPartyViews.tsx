@@ -7,6 +7,7 @@ import {
   LINKED_MODE_CATALOG,
   RoomCodeMatrixSvg,
   Sticker,
+  strikeCount,
 } from './ArcadePrimitives'
 import { canSeatAct } from '@/shared/game/actionRules'
 import { playArcadeSfx } from './arcadeAudio'
@@ -426,7 +427,7 @@ export function LinkedRoomScreen({
 
               <div className="lobby-section-head">
                 <span>STRIKE LIMIT</span>
-                <small>{room.strikeThreshold} STRIKES TO ELIMINATE</small>
+                <small>{strikeCount(room.strikeThreshold)} TO ELIMINATE</small>
               </div>
               <div className="strike-select compact">
                 {STRIKE_THRESHOLD_OPTIONS.map((x) => (
@@ -508,7 +509,7 @@ export function LinkedRoomScreen({
               </>
             ) : (
               <>
-                <strong>{room.strikeThreshold} STRIKES</strong> — eliminated as an Olodo!
+                <strong>{strikeCount(room.strikeThreshold)}</strong> — eliminated as an Olodo!
               </>
             )}
           </p>
@@ -589,7 +590,7 @@ export function LinkedRoomScreen({
                   {p.name} {p.id === room.myPlayerId ? '(YOU)' : ''}
                 </strong>
                 <small>
-                  {p.strikes} STRIKES · {p.score} PTS
+                  {strikeCount(p.strikes)} · {p.score} PTS
                   {idx === 0 && p.id !== winner?.id ? ' · CHIEF OLODO' : ''}
                 </small>
               </span>
@@ -1238,7 +1239,7 @@ function FibFlameView({
                     <small>{authorName}</small>
                   </div>
                   <Sticker tone={opt.isTruth ? 'teal' : 'yellow'}>
-                    {(opt.voterIds ?? []).length} VOTES
+                    {(opt.voterIds ?? []).length} VOTE{(opt.voterIds ?? []).length === 1 ? '' : 'S'}
                   </Sticker>
                 </div>
               )

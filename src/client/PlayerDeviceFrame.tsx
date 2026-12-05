@@ -6,6 +6,7 @@ import {
   Icon,
   LINKED_MODE_CATALOG,
   Sticker,
+  strikeCount,
   type IconName,
 } from './ArcadePrimitives'
 import { LinkedRoomScreen, PartyHubScreen } from './LinkedPartyViews'
@@ -971,6 +972,7 @@ function WordSetupScreen({
               type="button"
               key={p}
               onClick={() => setPlayers(players.filter((x) => x !== p))}
+              aria-label={`Remove ${p}`}
             >
               {p}
               <span>×</span>
@@ -1427,7 +1429,7 @@ function LocalPromptPlay({
               >
                 <span>{player.slice(0, 1).toUpperCase()}</span>
                 <strong>{player}</strong>
-                <small>{game.scores[index] || 0} STRIKES</small>
+                <small>{strikeCount(game.scores[index] || 0)}</small>
                 <Icon name="chevron" size={16} />
               </button>
             ))}
@@ -1490,7 +1492,7 @@ function LocalFailureScreen({
             </>
           ) : (
             <>
-              <strong>{threshold} STRIKES</strong> — you’re officially an Olodo!
+              <strong>{strikeCount(threshold)}</strong> — you’re officially an Olodo!
             </>
           )}
         </p>
@@ -1575,7 +1577,7 @@ function LocalVictoryScreen({
               <small>
                 {result.index === safeWinnerIndex
                   ? 'WINNER'
-                  : `${result.strikes} STRIKES${index === 0 ? ' · CHIEF OLODO' : ''}`}
+                  : `${strikeCount(result.strikes)}${index === 0 ? ' · CHIEF OLODO' : ''}`}
               </small>
             </span>
             {result.index === safeWinnerIndex && <Sticker tone="teal">SAFE</Sticker>}

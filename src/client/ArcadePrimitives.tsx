@@ -255,6 +255,9 @@ export function Sticker({
   return <span className={`sticker ${tone}`}>{children}</span>
 }
 
+/** "1 STRIKE", "2 STRIKES". */
+export const strikeCount = (n: number) => `${n} STRIKE${n === 1 ? '' : 'S'}`
+
 /**
  * True ISO/IEC 18004 Reed-Solomon camera-scannable QR Code SVG with 4-module quiet zone.
  * Pointing an iOS or Android camera at this SVG opens the exact room join URL.
@@ -335,7 +338,7 @@ export const LINKED_MODE_CATALOG: Array<{
     tone: 'teal',
     icon: 'radar',
     players: '2–12 PHONES',
-    summary: 'Simultaneous 7s lock-in. Match the herd to survive — Lone Olodos take a strike!',
+    summary: 'Everyone locks in an answer at once. Match the herd to survive — Lone Olodos take a strike!',
   },
   {
     id: 'fib_flame',
@@ -367,7 +370,7 @@ export const LINKED_MODE_CATALOG: Array<{
   {
     id: 'prompt_jury',
     title: 'Deck + Jury Pad',
-    badge: '500+ CARDS',
+    badge: 'PROMPT CARDS',
     tone: 'teal',
     icon: 'cards',
     players: '2–10 PHONES',

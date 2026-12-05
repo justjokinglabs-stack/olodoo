@@ -15,15 +15,15 @@
 ## Current status
 
 - **Last updated:** 2026-12-05, by: Claude Code (Sonnet 5.5)
-- **Current phase:** Phase 2 (D-007 accepted 2026-12-05). P2.02, P2.04, P2.05, P2.08 and P2.10 are done, P2.03 is verified on a Neon `dev` branch, and P2.09 is built and verified except the Resend email, all on branch `phase2-hosting-move`; `main` stays deployable on Figma Make until the content export (P0.07) is done and the user approves the merge (D-040). 12 phase 1 tasks still wait on the Figma preview (P1.21).
-- **Last completed task:** P2.10 (rooms move to a `live_rooms` table), 2026-12-05, on branch `phase2-hosting-move`.
+- **Current phase:** Phase 2 (D-007 accepted 2026-12-05). P2.02, P2.04, P2.05, P2.08, P2.10 and P2.12 are done, P2.03 is verified on a Neon `dev` branch, and P2.09 is built and verified except the Resend email, all on branch `phase2-hosting-move`; `main` stays deployable on Figma Make until the content export (P0.07) is done and the user approves the merge (D-040). 12 phase 1 tasks still wait on the Figma preview (P1.21).
+- **Last completed task:** P2.12 (folder boundaries: `src/shared`, `src/server`, `src/client`), 2026-12-05, on branch `phase2-hosting-move`.
 - **Next task(s):**
-  - For agents: P2.12 (folder boundaries) on branch `phase2-hosting-move`; its dependencies P2.04 and P2.10 are done. P2.09 waits only on the Resend test below; P2.06 waits on P0.07; P2.11 needs the user. Nothing left in phase 1 needs no user input.
+  - For agents: P2.13 (engine refactor: injected randomness and clock, versioned state) on branch `phase2-hosting-move`; its dependency P2.12 is done. P2.09 waits only on the Resend test below; P2.06 waits on P0.07; P2.11 needs the user. Nothing left in phase 1 needs no user input.
   - For the user: P0.07 first, then say how code reaches the Figma Make file (P1.21 needs it).
 - **Waiting on the user:**
   1. **P0.07: export the content out of Figma's database. Urgent: it is the only copy, with no backup.** Done from inside Figma Make by the account owner. The repo is now public: keep the export in the git-ignored `seed/` folder plus a backup outside the repo, and do not commit it.
      - P0.09: decide where the secret answers live (a private repo, outside git with an encrypted backup, or secret fields kept apart).
-  2. P2.09's last check: create the Resend account (ACCOUNTS.md "Resend") and put `RESEND_API_KEY` and `EMAIL_FROM` in the git-ignored `.env.local`; an agent then sends a test reset email. Also review D-045 and D-046 (role and live-room details beyond the plan).
+  2. P2.09's last check: create the Resend account (ACCOUNTS.md "Resend") and put `RESEND_API_KEY` and `EMAIL_FROM` in the git-ignored `.env.local`; an agent then sends a test reset email. Also review D-045, D-046 and D-047 (role, live-room and folder-boundary details beyond the plan).
   3. Review the phase 1 decisions marked Proposed (D-031–D-036, G-021, G-022) and accept or change them; G-003 (strike limit 1–5) and P1.27 (stem statistics) need a choice.
   4. Say how code moves from this repo into the Figma Make file. P1.21 needs it, and no doc records it yet.
   5. P1.19: test what a view-only Figma collaborator can do in `/admin`. This can be done now.
@@ -47,8 +47,8 @@
   - Run `pnpm typecheck` and `pnpm test`. This machine's global Node is 22, so run them through Volta:
     - `volta run --node 24.22.3 npx -y pnpm@10.34.3 typecheck`
     - `volta run --node 24.22.3 npx -y pnpm@10.34.3 test`
-  - Expected on 2026-12-05 on branch `phase2-hosting-move` after P2.10: `Test Files  8 passed (8)`, `Tests  123 passed (123)`, no expected fails. Without `DATABASE_URL` the Postgres half of the `RoomRepo` contract tests is skipped.
-  - To run the contract tests against the Neon `dev` branch: `volta run --node 24.22.3 node --env-file=.env.local node_modules/vitest/vitest.mjs run src/lib/roomStore.test.ts`. Expected: `Tests  13 passed (13)`. Never point it at Neon `main`.
+  - Expected on 2026-12-05 on branch `phase2-hosting-move` after P2.12: `Test Files  9 passed (9)`, `Tests  126 passed (126)`, no expected fails. Without `DATABASE_URL` the Postgres half of the `RoomRepo` contract tests is skipped.
+  - To run the contract tests against the Neon `dev` branch: `volta run --node 24.22.3 node --env-file=.env.local node_modules/vitest/vitest.mjs run src/server/rooms/roomStore.test.ts`. Expected: `Tests  13 passed (13)`. Never point it at Neon `main`.
   - Agent worktrees under `.claude/worktrees/` are excluded from Vitest and tsc (`vitest.config.ts`, `tsconfig.json`).
   - CI (`.github/workflows/ci.yml`) runs the same two checks on every push. On branch `phase2-hosting-move` it also migrates a throwaway Postgres 18 before the tests (so the contract tests run on it, P2.10), fails on schema changes without a migration, and builds (P2.08).
   - On branch `phase2-hosting-move`, `pnpm dev` and `pnpm build` run against the Neon `dev` branch (README "Local development"), never Neon `main` (AGENT_RULES.md §6.6). On `main` they still run only inside Figma Make.
@@ -56,6 +56,24 @@
 ## Session log
 
 Newest first. Use the template in AGENT_RULES.md §3.
+
+### 2026-12-05 — Claude Code (Sonnet 5.5) — P2.12
+- **Changed:**
+  - `src/types/olodo.ts` → `src/shared/contract/types.ts`; `actionRules.ts`, `gameLimits.ts` and its test → `src/shared/game/` (both the engine and the screens use them).
+  - `roomEngine.ts` and its test → `src/server/engine/`; `roomStore.ts`, `roomService.ts` and their tests → `src/server/rooms/`.
+  - `PlayerDeviceFrame`, `LinkedPartyViews`, `TvStageView`, `ArcadePrimitives`, `OlodoExperience`, `arcadeAudio` and `qrEncoder` → `src/client/`; `OpsStudio.tsx` → `src/app/(frontend)/studio/_components/`. `src/components/` and `src/types/` are gone.
+  - Every import updated, no re-export shims. No client screen used `next/*`, so step 3 needed no change. `tsconfig.json` unchanged (`@/*` covers the new folders).
+  - New `src/boundaries.test.ts`: client code may import only `src/client`, `src/shared` and non-server packages; shared code only `src/shared`. A third test checks that the rule flags `next/link`, `payload`, `@payload-config`, `@/server/...`, a relative `../lib/payload` and `node:crypto`.
+  - Paths fixed in README "Layout", AGENTS.md "Layout", AGENT_RULES §7.1, the ARCHITECTURE folder table, and P2.17's file list in PLAN.
+  - D-047 (Proposed) records the choices beyond the plan.
+- **Commits:** `ba8be54` docs: claim P2.12; `e820480` P2.12: split src into shared, server and client folders; the docs commit with this entry. None pushed.
+- **Verified:**
+  - `pnpm typecheck` clean. `pnpm test`: `Test Files  9 passed (9)`, `Tests  126 passed (126)`.
+  - A planted `src/client/zzProbe.ts` importing `next/link` and `../server/rooms/roomService` made the boundary test fail with both listed; the probe was then deleted.
+  - Contract tests from the new path on Neon `dev`: `Tests  13 passed (13)`.
+  - `pnpm build` (Neon `dev`) exit 0; `/` prerenders as static, every route built.
+- **Half-done:** none. CI runs after the next push.
+- **Next:** P2.13 on the same branch. The user: push when ready, and review D-047.
 
 ### 2026-12-05 — Claude Code (Sonnet 5.5) — P2.10 acceptance on GitHub
 - **Changed:** nothing in code. At the user's request, pushed `ce3afcb`..`b18a41c` on `phase2-hosting-move`. P2.10 marked done.
@@ -337,7 +355,7 @@ Newest first. Use the template in AGENT_RULES.md §3.
 
 Known-bug tests still marked `it.fails` in `src/lib/roomEngine.test.ts`: 7 of 7. Their fixes are P1.03, P1.06 (two tests), P1.09 and P1.10 (three tests).
 
-## Phase 2 — Move to Vercel + Neon, then build the real web product (5/25)
+## Phase 2 — Move to Vercel + Neon, then build the real web product (6/25)
 
 - [ ] P2.01 — Create the hosting accounts · needs user — PARTLY DONE: Neon project created 2026-12-05 (D-039); Vercel and Blob still to create
 - [x] P2.02 — Payload on Postgres and Vercel Blob — on branch `phase2-hosting-move`
@@ -350,7 +368,7 @@ Known-bug tests still marked `it.fails` in `src/lib/roomEngine.test.ts`: 7 of 7.
 - [ ] P2.09 — Admin login, roles and a tamper-proof audit log — BLOCKED: built and verified on branch `phase2-hosting-move` except the reset email through Resend, which needs the user's Resend account and key
 - [x] P2.10 — Rooms move to a `live_rooms` table — on branch `phase2-hosting-move`; CI run 47496615723 ran the Postgres contract tests (129 tests passed)
 - [ ] P2.11 — Cut over from Figma Make to Vercel · needs user
-- [ ] P2.12 — Folder boundaries: shared, server, client — IN PROGRESS (Claude Code (Sonnet 5.5), 2026-12-05)
+- [x] P2.12 — Folder boundaries: shared, server, client
 - [ ] P2.13 — Engine refactor: injected randomness and clock, versioned state
 - [ ] P2.14 — `/api/v1` contract with zod schemas and stable errors
 - [ ] P2.15 — Cheap polling: 304 replies and timed bomb urgency

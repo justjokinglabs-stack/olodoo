@@ -1163,7 +1163,7 @@ Olodo Uprising is a phone party game, with Pass & Play on one phone and Linked P
 
 ### P2.17 — Real routes and `/join/[code]` links
 **Why:** everything is one page with tabs today. QR codes need a stable `/join/ABCD` target for both web and app links.
-**Files/areas:** `src/app/(frontend)/page.tsx`, new `play/`, `join/`, `room/`, `tv/`, `studio/lab/` route folders under `src/app/(frontend)/`, `src/components/OlodoExperience.tsx` (deleted), `src/client/LinkedPartyViews.tsx:243` (`?room=` QR), `next.config.ts` (rewrites)
+**Files/areas:** `src/app/(frontend)/page.tsx`, new `play/`, `join/`, `room/`, `tv/`, `studio/lab/` route folders under `src/app/(frontend)/`, `src/client/OlodoExperience.tsx` (deleted), `src/client/LinkedPartyViews.tsx:243` (`?room=` QR), `next.config.ts` (rewrites)
 **Steps:**
 1. Add the routes:
 

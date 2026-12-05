@@ -112,7 +112,7 @@ Start your Session log entry as soon as you change anything and keep it current,
 
 ## 7. Tests
 
-1. `src/lib/roomEngine.test.ts` has `it.fails` tests that reproduce known bugs. `it.fails` passes while the bug exists, so when you fix one, flip it to `it` in the same commit; it must then pass.
+1. `src/server/engine/roomEngine.test.ts` has `it.fails` tests that reproduce known bugs. `it.fails` passes while the bug exists, so when you fix one, flip it to `it` in the same commit; it must then pass.
 2. New or changed engine logic gets a test in the same commit.
 3. Never weaken, skip or delete a test, or turn it into `it.fails`, to get a green run. If a test itself is wrong, fix it and explain why in the commit body and the Session log.
 4. Report real output. Put the test summary line in the Session log, never "tests pass" from memory.

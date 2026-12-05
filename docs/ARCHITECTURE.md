@@ -231,10 +231,11 @@ One Next.js app, split into real routes, with the player screens written so a mo
 
 | Folder | Holds | Rule |
 | --- | --- | --- |
-| `src/shared/contract/` | Game types (today's `src/types/olodo.ts`) and zod schemas for `/api/v1` | Used by server, web and mobile |
-| `src/shared/game/` | Pass & Play rules as a pure reducer | No React, no browser APIs |
+| `src/shared/contract/` | Game types (`types.ts`, P2.12) and zod schemas for `/api/v1` | Used by server, web and mobile; imports only `src/shared` |
+| `src/shared/game/` | The action rules and limits the engine and the screens share (P2.12), and Pass & Play rules as a pure reducer | No React, no browser APIs |
 | `src/server/engine/` | `roomEngine.ts` | Server only |
-| `src/client/` | Player screens, the room hook, the platform layer | No `next/*` imports, so mobile can bundle them |
+| `src/server/rooms/` | Room storage (`roomStore.ts`) and the room service the routes call | Server only |
+| `src/client/` | Player screens, the room hook, the platform layer | Imports only `src/client`, `src/shared` and packages other than Next.js, Payload, `pg` and `node:*`, so mobile can bundle them; `src/boundaries.test.ts` checks it |
 | `mobile/` | Vite entry, Capacitor config, `ios/`, `android/` | Its own tsconfig sees only `shared` and `client` |
 
 **Routes.** Today everything is one page with tabs. Production splits it:

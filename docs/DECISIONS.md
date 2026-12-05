@@ -1011,3 +1011,20 @@ All G entries marked "current behaviour" describe the code at commit `86de750`. 
 - **Consequences:** `party-rooms` is still registered but nothing reads or writes it; P2.11 removes it. Rooms open at deploy time are lost in the move (they last 30 minutes at most).
 - **Revisit when:** P2.11 removes `party-rooms`, P2.13 versions the room state, or P2.23 builds the `/studio` numbers.
 - **Links:** P2.10, D-009, D-018, D-045, `src/lib/roomStore.ts`, `src/migrations/20261205_075139_live_rooms.ts`
+
+## D-047 — Folder boundaries: details beyond the plan
+
+- **Status:** Proposed
+- **Date:** 2026-12-05
+- **Decided by:** agent design in P2.12; not yet reviewed by the user.
+- **Context:** P2.12 splits `src` into `shared`, `server` and `client` so the mobile build can bundle the player screens (D-013). The plan lists the main moves; a few files and the exact boundary rule were left open.
+- **Decision:**
+  - `actionRules.ts` and `gameLimits.ts` (with its test) move to `src/shared/game/`: the engine and the player screens both import them, and client code may not reach `src/lib` or `src/server`.
+  - `OlodoExperience.tsx` moves to `src/client/` with the other screens. It imports only client files, and P2.17 deletes it when the real routes land. `src/components/` and `src/types/` are gone.
+  - `stemDictionary.ts` stays in `src/lib/`: only server code and Ops Studio use it.
+  - Inside `src/client/`, siblings import each other by relative path (`./arcadeAudio`).
+  - `src/boundaries.test.ts` uses an allowlist, not only the plan's deny list. Client code may import `src/client`, `src/shared` and packages other than `next`, `payload`, `@payloadcms/*`, `@payload-config`, `server-only`, `pg` and `node:*`. Shared code may import only `src/shared` and the same packages, so nothing reaches the server through `shared`. Relative imports are resolved and must stay inside the allowed folders. Test files are skipped: they are never bundled, and `gameLimits.test.ts` drives the engine.
+  - `tsconfig.json` is unchanged: the existing `@/*` alias covers the new folders.
+- **Consequences:** a new client import of `src/lib` or `src/server` fails `pnpm test`. P2.13 adds its engine rule to the same test file.
+- **Revisit when:** P2.13 extends the boundary test, P2.16 adds the platform layer, or the mobile build (phase 4) gets its own tsconfig.
+- **Links:** P2.12, D-013, ARCHITECTURE "Web frontend", `src/boundaries.test.ts`

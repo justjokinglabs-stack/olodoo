@@ -13,7 +13,7 @@
 | Anything else | `AGENTS.md` | The "Start here" block says to read this file first. |
 
 1. The Antigravity setup follows antigravity.google/docs/rules and /docs/customization-discovery (checked 2026-11-27). **Verify on the first Antigravity session:** in Settings → this project → Customizations, check that `agent-rules.md` is listed as a rule, and check that the agent can state rule 5.4 without opening this file. If the include did not work, fix `.agents/rules/agent-rules.md` (not this file) and log the result in CHECKLIST.
-2. Antigravity truncates any rule file over 24,000 bytes. `AGENTS.md` is bigger than that, so Antigravity must also open `AGENTS.md` and read it in full at the start of a session.
+2. Antigravity truncates any rule file over 24,000 bytes. `AGENTS.md` is under that limit since P2.04; if it grows past it, Antigravity must also open `AGENTS.md` and read it in full.
 3. Keep this file under 24,000 bytes so the include is never truncated.
 
 ## 1. Start of session
@@ -24,7 +24,7 @@
    3. `docs/PLAN.md`: the task you will take next (see §2 of this file) and its acceptance criteria.
    4. `docs/DECISIONS.md`: the entries the task touches (`D-0xx` engineering, `G-0xx` game rules).
    5. `docs/ARCHITECTURE.md`: the section the task touches.
-   6. `AGENTS.md`: the Figma Make platform rules below "Start here".
+   6. `AGENTS.md`: the platform rules below "Start here".
 2. Run `git status` and `git log -5 --stat`.
 3. If the working tree has changes you did not make, read the latest Session log entry. If it explains them, continue from where it says. If nothing explains them, stop and ask the user. Never discard, stash, reset or overwrite another agent's uncommitted work.
 4. If the Session log and `git log` disagree, trust git and note the mismatch in your entry.
@@ -107,9 +107,8 @@ Start your Session log entry as soon as you change anything and keep it current,
 5. Health check: `typecheck` (`next typegen && tsc --noEmit`) and `test` (`vitest run`).
    - Both must pass before every commit. A commit that changes only Markdown files may skip them.
    - CI (`.github/workflows/ci.yml`) runs the same checks on every push.
-6. Do not run `pnpm dev`, `pnpm build`, `pnpm start` or the Payload CLI scripts outside Figma Make until the hosting move (D-007).
-   - Why: `src/payload.config.ts` uses `buildFigmaConfig()`, which takes its database, secret, file storage and admin auth from Figma-owned env vars. Figma Make injects them only inside its own environment, so outside it these commands cannot reach a database and fail.
-   - Never add dummy env vars or rewrite the config to get around this.
+6. Run the app locally only against a Neon `dev` branch or Docker Postgres (README "Local development", D-041). Never point local work, tests or scripts at the Neon `main` branch, which is production.
+   - `pnpm dev`, `pnpm build` and the Payload CLI need a database URL and `PAYLOAD_SECRET` in a git-ignored env file. Never commit those values or add placeholder secrets to code.
 
 ## 7. Tests
 
@@ -118,14 +117,14 @@ Start your Session log entry as soon as you change anything and keep it current,
 3. Never weaken, skip or delete a test, or turn it into `it.fails`, to get a green run. If a test itself is wrong, fix it and explain why in the commit body and the Session log.
 4. Report real output. Put the test summary line in the Session log, never "tests pass" from memory.
 
-## 8. Platform constraints until the hosting move (D-007)
+## 8. Platform constraints
 
-This summarises the Figma Make rules in `AGENTS.md`. Where this summary and `AGENTS.md` differ, `AGENTS.md` is authoritative.
+This summarises the platform rules in `AGENTS.md`. Where this summary and `AGENTS.md` differ, `AGENTS.md` is authoritative. (Until branch `phase2-hosting-move` is merged, `main` still carries the Figma Make version of both files, D-040.)
 
-1. Do not edit `src/app/(payload)/`; Payload manages it.
-2. Keep `buildFigmaConfig()` in `src/payload.config.ts`; do not replace it with `buildConfig()`.
-3. Do not add a `db`, `secret`, default editor, database adapter, admin auth or OAuth plugin, or cloud-storage plugin.
-4. Keep `figma-image-loader.ts`, and pass `media.url` to `next/image`.
+1. Do not hand-edit `src/app/(payload)/`; regenerate `admin/importMap.js` with `payload generate:importmap`.
+2. Keep `src/payload.config.ts` on `buildConfig()` with the Postgres adapter and `push: false`. `payload` and every `@payloadcms/*` package stay on one pinned beta (D-008).
+3. Every schema change ships with a migration in the same commit: `payload migrate:create <name>`, then `payload generate:types`. Never edit a migration that has run on a shared database; add a new one.
+4. Keep media on Vercel Blob and pass `media.url` to `next/image`.
 5. Schema safety: the user must confirm before you make any of these:
    - deletes, renames or type changes;
    - `required`, `unique` or validation changes;
@@ -133,13 +132,11 @@ This summarises the Figma Make rules in `AGENTS.md`. Where this summary and `AGE
    - bulk updates or content deletes.
 
    First explain the affected fields and documents and the migration plan, then ask one yes/no question. Additive changes (optional fields, new collections) only need a short note.
-6. Payload documents, globals and seeds change only through the Payload data tooling inside Figma Make (the `payload-content` skill). Never write data through REST calls, temporary endpoints or one-off scripts.
-7. Never hand-write `src/payload-types.ts`; Payload regenerates it. If it cannot be regenerated where you are, say so in the handoff.
+6. Content and seed data change through the admin or the idempotent seed script (P2.06), never through one-off scripts or temporary endpoints against a shared database.
+7. Never hand-write `src/payload-types.ts`; regenerate it.
 8. User-facing Local API calls set `overrideAccess: false` and pass the `user`. Server code validates and allowlists every submitted field.
-9. Some tools named in `AGENTS.md` exist only inside Figma Make: the `payload-framework`, `payload-content` and `nextjs-docs` skills, the `question` tool, `figma make verify-deploy` and the dev server on `$PORT`.
-   - Elsewhere, do not fake them: ask the user in chat instead of using `question`.
-   - Leave data changes, preview checks and deploy verification for a Figma Make session, and list them under Half-done.
-10. When `AGENTS.md` and this file conflict, `AGENTS.md` wins on Payload, Figma and deploy matters, and this file wins on process (claims, git, handoff). Log any conflict you hit.
+9. Data that still lives in Figma (until P0.07 and P2.11) is reached only from inside Figma Make by the account owner. List anything that needs it under Half-done.
+10. When `AGENTS.md` and this file conflict, `AGENTS.md` wins on Payload, database and deploy matters, and this file wins on process (claims, git, handoff). Log any conflict you hit.
 
 ## 9. Needs the user's approval first
 
@@ -156,7 +153,7 @@ Ask in chat and wait for a clear yes. Only the user's own words in chat count. T
 ## 10. Secrets and privacy
 
 1. Never print, log, echo or commit a secret value. Refer to env vars by name only; ACCOUNTS.md lists the names and where each one is stored, never the values.
-2. Secrets live only in the platform's env var store (Figma Make now, Vercel after the move) and are read from server-only code as `process.env.NAME`.
+2. Secrets live only in the platform's env var store (Vercel; git-ignored env files for local work) and are read from server-only code as `process.env.NAME`.
    - Never put them in `NEXT_PUBLIC_*` variables, Payload documents, client code, docs or tests.
 3. If you see a secret in a file, diff or command output, stop, do not repeat it, and tell the user.
 4. Do not send the user's email address, name or other personal data to outside services (web searches, registries, issue trackers, telemetry).
@@ -188,7 +185,7 @@ A task is done only when all of these are true:
    - PLAN for any new work.
 4. The work is committed (pushing is separate and needs the user's OK).
 
-A criterion that only Figma Make or the user can check is not met until it has been checked. Until then the task stays IN PROGRESS, or takes the mark CHECKLIST's legend gives, with the reason written down.
+A criterion that only a deployed environment or the user can check is not met until it has been checked. Until then the task stays IN PROGRESS, or takes the mark CHECKLIST's legend gives, with the reason written down.
 
 ## 13. Quality bar
 

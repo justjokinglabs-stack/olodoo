@@ -15,7 +15,7 @@
 ## Current status
 
 - **Last updated:** 2026-12-05, by: Claude Code (Sonnet 5.5)
-- **Current phase:** Phase 2 has started (D-007 accepted 2026-12-05). Phase 1 code is merged on `main`; 12 phase 1 tasks still wait on the Figma preview (P1.21). P2.02 is being done on branch `phase2-hosting-move` so `main` stays deployable on Figma until the content export (P0.07) is done.
+- **Current phase:** Phase 2 (D-007 accepted 2026-12-05). P2.02 and P2.04 are done and P2.03 is verified on a Neon `dev` branch, all on branch `phase2-hosting-move`; `main` stays deployable on Figma Make until the content export (P0.07) is done and the user approves the merge (D-040). 12 phase 1 tasks still wait on the Figma preview (P1.21).
 - **Last completed task:** P1.23 (removing a key seat mid-round), merged 2026-11-27, after phase 1 wave 2.
 - **Next task(s):**
   - For agents: nothing left in phase 1 that needs no user input. Everything remaining needs the user or the Figma preview (P1.21).
@@ -54,6 +54,13 @@
 ## Session log
 
 Newest first. Use the template in AGENT_RULES.md §3.
+
+### 2026-12-05 — Claude Code (Sonnet 5.5) — P2.04
+- **Changed:** Deleted `.figma/`, the `/.figma/make/[asset]` route, the GraphQL and GraphQL Playground routes, `src/lib/make-custom-code.tsx` and `src/lib/make-site-settings.ts` (the MCP `.well-known` route and `figma-image-loader.ts` went in P2.02). `layout.tsx` has static metadata, `noindex` kept until launch, no injected head or body code and no Google Analytics. `next.config.ts` lost the `FIGMA_*` env entries, `allowedDevOrigins`, `serverActions.allowedOrigins` and `output: 'standalone'`; `NEXT_PUBLIC_SITE_URL` comes from `PUBLIC_WEB_ORIGIN`. Package renamed `olodo-uprising`; `html-react-parser` removed. `.gitignore` and `.gitattributes` lost their Figma entries. `AGENTS.md` and AGENT_RULES §0, §1, §6.6 and §8 rewritten for the new platform (D-042); README updated.
+- **Commits:** the P2.04 commit on branch `phase2-hosting-move`.
+- **Verified:** `grep -rni figma src next.config.ts package.json` finds nothing (`payload-types.ts` included). typecheck clean after clearing a stale `.next/dev` cache; tests 107 passed (107); `pnpm build` exit 0 with 10 routes; the built `/` HTML has no `FIGMA_` string and carries `noindex, nofollow`.
+- **Half-done:** the CI `shortcut:` comment about Figma env vars waits for P2.08 (CI builds). Nothing pushed; `main` still holds the Figma version (D-040).
+- **Next:** P2.05 (versions and drafts on content) on the same branch, or P2.06 (seed script) once P0.07's export exists.
 
 ### 2026-12-05 — Claude Code (Sonnet 5.5) — P2.03
 - **Changed:** `docker-compose.yml` (Postgres 18, matching Neon), `.env.example` (names only) with `!.env.example` in `.gitignore`, the initial migration `src/migrations/20261205_064349_initial` (55 tables), README "Local development". Package scripts lost their POSIX `NODE_OPTIONS=...` prefixes and `dev` is plain `next dev`, because pnpm runs scripts through cmd.exe on Windows. Docker is not installed, so at the user's choice local work uses a new Neon branch `dev` (`br-orange-cloud-bb21ycdw`); `.neon` pins it and `.env.local` holds its URLs plus a local-only `PAYLOAD_SECRET`. The Neon `main` credentials moved to the git-ignored `.env.neon`. D-041.
@@ -176,12 +183,12 @@ Newest first. Use the template in AGENT_RULES.md §3.
 
 Known-bug tests still marked `it.fails` in `src/lib/roomEngine.test.ts`: 7 of 7. Their fixes are P1.03, P1.06 (two tests), P1.09 and P1.10 (three tests).
 
-## Phase 2 — Move to Vercel + Neon, then build the real web product (1/25)
+## Phase 2 — Move to Vercel + Neon, then build the real web product (2/25)
 
 - [ ] P2.01 — Create the hosting accounts · needs user — PARTLY DONE: Neon project created 2026-12-05 (D-039); Vercel and Blob still to create
 - [x] P2.02 — Payload on Postgres and Vercel Blob — on branch `phase2-hosting-move`
 - [ ] P2.03 — Local development on Docker Postgres, migrations in the build — BLOCKED: verified on a Neon `dev` branch; the Docker path is untested because Docker is not installed (branch `phase2-hosting-move`)
-- [ ] P2.04 — Remove Figma-only code and rules — IN PROGRESS (Claude Code (Sonnet 5.5), 2026-12-05), branch `phase2-hosting-move`
+- [x] P2.04 — Remove Figma-only code and rules — on branch `phase2-hosting-move`
 - [ ] P2.05 — Versions and drafts on content
 - [ ] P2.06 — Idempotent seed script
 - [ ] P2.07 — Vercel project, environments and preview databases · needs user

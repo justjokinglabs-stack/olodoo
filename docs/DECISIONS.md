@@ -928,3 +928,14 @@ All G entries marked "current behaviour" describe the code at commit `86de750`. 
 - **Consequences:** Local work needs network access and the Neon sign-in. The `dev` branch has no expiry (no `neon.ts` TTL); reset it from `main` when it drifts.
 - **Revisit when:** Docker Desktop is installed.
 - **Links:** P2.03, D-039, D-040
+
+## D-042 — Agent rules rewritten for the Vercel + Neon platform
+
+- **Status:** Proposed
+- **Date:** 2026-12-05
+- **Decided by:** agent (P2.04, which PLAN requires); awaiting user acceptance
+- **Context:** `AGENTS.md` held Figma Make's generated rules, and AGENT_RULES §6.6 and §8 forbade running the app or changing the Payload config outside Figma Make. After P2.02 and P2.03 those rules no longer match the code.
+- **Decision:** On branch `phase2-hosting-move`, `AGENTS.md` keeps its "Start here" block and replaces the Figma section with short platform rules (layout, migrations with `push: false`, schema safety, access, secrets, media, styling). AGENT_RULES §6.6 now allows local runs against a Neon `dev` branch or Docker, never Neon `main`; §8 lists the new platform constraints. Schema safety and the ban on hand-edited generated files carry over unchanged.
+- **Consequences:** `AGENTS.md` shrank from about 25.8 KB to about 4.5 KB, under Antigravity's 24 KB rule limit. `main` keeps the Figma rules until the branch is merged (D-040).
+- **Revisit when:** The branch is merged, or Vercel deploys start (P2.07).
+- **Links:** D-007, D-040, D-041, P2.04, AGENT_RULES §0, §6, §8

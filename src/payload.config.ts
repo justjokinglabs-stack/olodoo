@@ -19,7 +19,7 @@ import { GameMechanics } from './globals/GameMechanics'
 const filename = fileURLToPath(import.meta.url)
 const dirname = path.dirname(filename)
 
-// D-007: our own Postgres (Neon, D-039) and Vercel Blob replace buildFigmaConfig().
+// D-007: our own Postgres (Neon, D-039) and Vercel Blob.
 export default buildConfig({
   admin: {
     user: Admins.slug,

@@ -25,7 +25,7 @@ export interface RoomRepo {
 const COLLECTION = 'party-rooms'
 
 function isRoomCodeClash(err: unknown): boolean {
-  // Figma's adapter reports a unique violation as Payload's ValidationError with the field path.
+  // Payload's Postgres adapter reports a unique violation as a ValidationError with the field path.
   const errors = (err as { data?: { errors?: Array<{ path?: string }> } } | null)?.data?.errors
   return Array.isArray(errors) && errors.some((e) => e.path === 'roomCode')
 }
@@ -60,7 +60,7 @@ export function payloadRoomRepo(payload: Payload): RoomRepo {
 
     async updateIfVersion(id, expectedVersion, room, now) {
       // db.updateOne sends one conditional `documents:update` and returns null when nothing matched.
-      // It skips hooks and validation; party-rooms has neither. Atomicity on Figma: P1.13.
+      // It skips hooks and validation; party-rooms has neither. On Postgres it is one conditional UPDATE.
       const updated = await payload.db.updateOne({
         collection: COLLECTION,
         where: { and: [{ id: { equals: id } }, { version: { equals: expectedVersion } }] },

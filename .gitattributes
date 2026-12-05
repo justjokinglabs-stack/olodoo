@@ -1,4 +1,4 @@
-# Keep LF everywhere: .figma/make scripts run on Linux and break with CRLF.
+# Keep LF everywhere: shell scripts and CI run on Linux and break with CRLF.
 * text=auto eol=lf
 
 # Git LFS Tracking Rules

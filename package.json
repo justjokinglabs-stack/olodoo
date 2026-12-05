@@ -1,5 +1,5 @@
 {
-  "name": "figma-make-app",
+  "name": "olodo-uprising",
   "private": true,
   "version": "0.0.0",
   "type": "module",
@@ -23,7 +23,6 @@
     "@payloadcms/translations": "4.0.0-beta.11",
     "@payloadcms/ui": "4.0.0-beta.11",
     "graphql": "^16.8.1",
-    "html-react-parser": "^5.2.10",
     "monaco-editor": "0.55.1",
     "next": "16.4.6",
     "payload": "4.0.0-beta.11",

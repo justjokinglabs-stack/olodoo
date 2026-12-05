@@ -197,8 +197,8 @@ export async function hostRoom(
   for (let attempt = 0; attempt < 5; attempt += 1) {
     room.roomCode = generateRoomCode()
     if (await repo.create(room, now)) {
-      // shortcut: Figma has no scheduler, so each new room deletes a few long-dead ones;
-      // move this to an hourly Vercel Schedule after the hosting move (D-018).
+      // shortcut: no scheduler yet, so each new room deletes a few long-dead ones;
+      // move this to an hourly Vercel Schedule in P2.07 (D-018).
       await repo.deleteStale(now - DAY_MS, 5).catch((err: unknown) => {
         console.error('Room sweep failed', err)
       })

@@ -1,12 +1,6 @@
 import React from "react"
 import type { Metadata } from "next"
 import { Archivo_Black, Plus_Jakarta_Sans, Space_Mono } from "next/font/google"
-import Script from "next/script"
-import { BodyCustomCode, renderHeadCustomCode } from "@/lib/make-custom-code"
-import {
-  makeSiteSettings,
-  sanitizeHtmlAttribute,
-} from "@/lib/make-site-settings"
 import "./styles.css"
 
 const archivoBlack = Archivo_Black({
@@ -26,16 +20,8 @@ const spaceMono = Space_Mono({
   variable: "--font-mono",
 })
 
-const defaultTitle = "OLODO UPRISING — Party Game"
-const title = makeSiteSettings.title ?? defaultTitle
-const description =
-  makeSiteSettings.description ??
-  "Pass-and-play and linked multi-phone party games."
-const favicon = makeSiteSettings.icons?.icon ?? "/favicon.svg"
-const socialImage = makeSiteSettings.openGraph?.image
-const googleAnalyticsId = sanitizeHtmlAttribute(
-  makeSiteSettings.analytics?.googleAnalyticsId,
-)
+const title = "OLODO UPRISING — Party Game"
+const description = "Pass-and-play and linked multi-phone party games."
 
 export const metadata: Metadata = {
   metadataBase: new URL(
@@ -43,22 +29,10 @@ export const metadata: Metadata = {
   ),
   title,
   description,
-  robots:
-    makeSiteSettings.robots?.index === false
-      ? { follow: false, index: false }
-      : undefined,
-  icons: favicon ? { icon: favicon } : undefined,
-  openGraph: {
-    title,
-    description,
-    images: socialImage ? [socialImage] : undefined,
-  },
-  twitter: socialImage
-    ? {
-        card: "summary_large_image",
-        images: [socialImage],
-      }
-    : undefined,
+  // Kept out of search engines until the public launch (phase 3), as before the move.
+  robots: { follow: false, index: false },
+  icons: { icon: "/favicon.svg" },
+  openGraph: { title, description },
 }
 
 export default function RootLayout({
@@ -66,50 +40,19 @@ export default function RootLayout({
 }: {
   children: React.ReactNode
 }) {
-  const language = sanitizeHtmlAttribute(makeSiteSettings.language) || "en"
-  const addBypassLinks = makeSiteSettings.accessibility?.addBypassLinks === true
-  const customScripts = makeSiteSettings.customScripts
-
   return (
     <html
-      lang={language}
+      lang="en"
       suppressHydrationWarning
       className={`${archivoBlack.variable} ${plusJakartaSans.variable} ${spaceMono.variable}`}
     >
-      <head>
-        {renderHeadCustomCode(customScripts?.headStart, "head-start")}
-        {renderHeadCustomCode(customScripts?.headEnd, "head-end")}
-      </head>
       <body
         suppressHydrationWarning
         className="min-h-screen bg-[#08060d] text-[#fdfbff] antialiased"
       >
-        <BodyCustomCode html={customScripts?.bodyStart} />
-        {addBypassLinks && (
-          <a className="figma-bypass-link" href="#root">
-            Skip to content
-          </a>
-        )}
         <div id="root" tabIndex={-1}>
           {children}
         </div>
-        {googleAnalyticsId && (
-          <>
-            <Script
-              src={`https://www.googletagmanager.com/gtag/js?id=${googleAnalyticsId}`}
-              strategy="afterInteractive"
-            />
-            <Script id="figma-google-analytics" strategy="afterInteractive">
-              {`
-window.dataLayer = window.dataLayer || [];
-function gtag(){dataLayer.push(arguments);}
-gtag('js', new Date());
-gtag('config', ${JSON.stringify(googleAnalyticsId)});
-`}
-            </Script>
-          </>
-        )}
-        <BodyCustomCode html={customScripts?.bodyEnd} />
       </body>
     </html>
   )

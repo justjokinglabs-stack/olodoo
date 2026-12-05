@@ -11,6 +11,7 @@ import {
 import { LinkedRoomScreen, PartyHubScreen } from './LinkedPartyViews'
 import { playArcadeSfx } from './arcadeAudio'
 import { roomCodeFromPath } from './routes'
+import { fetchWithTimeout, newerRoom } from './roomSync'
 import {
   clampStrikeThreshold,
   STRIKE_THRESHOLD,
@@ -253,12 +254,21 @@ export function PlayerDeviceFrame({
     }
   }, [])
 
+  // One poll at a time: on a slow network, overlapping polls pile up on the server and answer out of order.
+  const pollInFlight = useRef(false)
+  const sessionRef = useRef<RoomSessionCredentials | null>(null)
+  sessionRef.current = session
+
   const fetchLatestRoom = useCallback(async (creds: RoomSessionCredentials) => {
+    if (pollInFlight.current) return
+    pollInFlight.current = true
     try {
-      const res = await fetch(`/api/rooms/${encodeURIComponent(creds.roomCode)}`, {
+      const res = await fetchWithTimeout(`/api/rooms/${encodeURIComponent(creds.roomCode)}`, {
         cache: 'no-store',
         headers: { Authorization: `Bearer ${creds.seatToken}` },
       })
+      // The player left or switched rooms while this poll was out.
+      if (sessionRef.current?.seatToken !== creds.seatToken) return
       if (res.status === 401 || res.status === 404 || res.status === 410) {
         // The seat or the room is gone for good (410: idle room ended), so drop the saved session.
         const data = (await res.json().catch(() => ({}))) as { error?: { message?: string } }
@@ -271,11 +281,12 @@ export function PlayerDeviceFrame({
       }
       if (!res.ok) return
       const data = (await res.json()) as { room?: ProjectedRoomState }
-      if (data.room) {
-        setRoomState(data.room)
-      }
+      const room = data.room
+      if (room) setRoomState((prev) => newerRoom(prev, room))
     } catch {
       // Transient network hiccup; next poll recovers
+    } finally {
+      pollInFlight.current = false
     }
   }, [forgetSeat])
 
@@ -464,9 +475,8 @@ export function PlayerDeviceFrame({
             error?: { message?: string }
             room?: ProjectedRoomState
           }
-          if (data.room) {
-            setRoomState(data.room)
-          }
+          const room = data.room
+          if (room) setRoomState((prev) => newerRoom(prev, room))
           if (!res.ok) {
             setPartyError(data.error?.message ?? 'That tap did not go through. Try again.')
           } else {

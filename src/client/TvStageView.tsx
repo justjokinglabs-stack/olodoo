@@ -10,9 +10,11 @@ import {
 } from './ArcadePrimitives'
 import { playArcadeSfx } from './arcadeAudio'
 import { roomCodeFromPath } from './routes'
+import { fetchWithTimeout } from './roomSync'
 import type { ProjectedRoomState } from '@/shared/contract/types'
 
 const tokenKey = (code: string) => `olodo.viewer.${code}`
+const minting = new Map<string, Promise<string | null>>()
 
 /** The TV's viewer token for a room: reused from localStorage, else minted (a room allows 2 TVs). */
 export async function obtainViewerToken(code: string): Promise<string | null> {
@@ -22,7 +24,17 @@ export async function obtainViewerToken(code: string): Promise<string | null> {
   } catch {
     // storage blocked: mint a fresh one below
   }
-  const res = await fetch(`/api/rooms/${encodeURIComponent(code)}/viewers`, { method: 'POST' })
+  // Callers that ask while a mint is out share it, so one TV never takes both TV slots.
+  let pending = minting.get(code)
+  if (!pending) {
+    pending = mintViewerToken(code).finally(() => minting.delete(code))
+    minting.set(code, pending)
+  }
+  return pending
+}
+
+async function mintViewerToken(code: string): Promise<string | null> {
+  const res = await fetchWithTimeout(`/api/rooms/${encodeURIComponent(code)}/viewers`, { method: 'POST' })
   if (!res.ok) return null
   const { viewerToken } = (await res.json()) as { viewerToken?: string }
   if (!viewerToken) return null
@@ -70,16 +82,19 @@ export function TvStageView({
     }
   }, [codeFromUrl, watchingCode])
 
+  // One poll at a time, as on the phones (PlayerDeviceFrame).
+  const pollInFlight = useRef(false)
   const fetchStage = useCallback(
     async (targetCode: string) => {
-      if (!targetCode) return
+      if (!targetCode || pollInFlight.current) return
+      pollInFlight.current = true
       try {
         const token = await obtainViewerToken(targetCode)
         if (!token) {
           setError(`Could not attach to room ${targetCode}. It may have 2 TV screens already, or be gone.`)
           return
         }
-        const res = await fetch(`/api/rooms/${encodeURIComponent(targetCode)}/stage`, {
+        const res = await fetchWithTimeout(`/api/rooms/${encodeURIComponent(targetCode)}/stage`, {
           cache: 'no-store',
           headers: { Authorization: `Bearer ${token}` },
         })
@@ -119,6 +134,8 @@ export function TvStageView({
         }
       } catch {
         // Retry on next tick
+      } finally {
+        pollInFlight.current = false
       }
     },
     [audioEnabled, muted],

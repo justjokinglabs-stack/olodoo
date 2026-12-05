@@ -16,9 +16,9 @@
 
 - **Last updated:** 2026-12-05, by: Claude Code (Sonnet 5.5)
 - **Current phase:** Phase 2 (D-007 accepted 2026-12-05). P2.02, P2.04 and P2.05 are done and P2.03 is verified on a Neon `dev` branch, all on branch `phase2-hosting-move`; `main` stays deployable on Figma Make until the content export (P0.07) is done and the user approves the merge (D-040). 12 phase 1 tasks still wait on the Figma preview (P1.21).
-- **Last completed task:** P2.05 (versions and drafts on content), 2026-12-05, on branch `phase2-hosting-move`.
+- **Last completed task:** P2.08 (CI builds and checks migrations), 2026-12-05, on branch `phase2-hosting-move`.
 - **Next task(s):**
-  - For agents: P2.09 (admin login, roles, audit log) on branch `phase2-hosting-move`. P2.08 is done locally and waits on a push. Their dependency P2.03 is done apart from the untested Docker path. P2.06 waits on P0.07. Nothing left in phase 1 needs no user input.
+  - For agents: P2.09 (admin login, roles, audit log) on branch `phase2-hosting-move`. Its dependency P2.03 is done apart from the untested Docker path. P2.06 waits on P0.07. Nothing left in phase 1 needs no user input.
   - For the user: P0.07 first, then say how code reaches the Figma Make file (P1.21 needs it).
 - **Waiting on the user:**
   1. **P0.07: export the content out of Figma's database. Urgent: it is the only copy, with no backup.** Done from inside Figma Make by the account owner. The repo is now public: keep the export in the git-ignored `seed/` folder plus a backup outside the repo, and do not commit it.
@@ -32,7 +32,7 @@
      - P3.01: markets, languages, and whether bots are a launch feature;
      - P4.01: business model.
   7. Later: P1.13 (parallel-write proof on the Figma preview), P1.20 (confirm the schema range change), P1.21 (publish plus a 3-phone test).
-  8. P2.08: push `phase2-hosting-move` and check its CI run is green (migrate, drift check, build). Then push the local branch `p208-drift-probe`, check its CI fails at "Schema changes ship with a migration", and delete that branch locally and on GitHub.
+  8. Delete the probe branch `p208-drift-probe` on GitHub and locally once you have seen the P2.08 evidence (runs 47494074960 and 47494112488).
 - **Known risks:**
   - Until P0.07 is done, Figma's beta database holds the only copy of the content, with no backup.
   - Whether Figma's conditional `updateOne` is atomic is unproven (P1.13). If it is not, concurrent writes can still be lost until rooms move to Postgres (P2.10).
@@ -55,6 +55,21 @@
 ## Session log
 
 Newest first. Use the template in AGENT_RULES.md §3.
+
+### 2026-12-05 — Claude Code (Sonnet 5.5) — P2.08 acceptance on GitHub
+- **Changed:** nothing in code. At the user's request, pushed `fa67761` on `phase2-hosting-move` and the probe branch `p208-drift-probe` (`222d04b`) to `justjokinglabs-stack/olodoo`. P2.08 marked done.
+- **Commits:** the docs commit with this entry (not pushed yet).
+- **Verified** (`gh run view`):
+  - Run 47494074960 on `phase2-hosting-move`: completed, success.
+    - Every step passed: install, typecheck, test ("Test Files 6 passed (6)"), the throwaway secret, migrate, the drift check ("Cancelled.", nothing created) and build ("Compiled successfully in 18.4s").
+    - Migrate applied "20261205_064349_initial" and "20261205_065749_drafts" on the empty Postgres 18 service.
+  - Run 47494112488 on `p208-drift-probe`: completed, failure, as intended.
+    - The drift step created `20261205_072748_drift_check.ts`/`.json` and changed `index.ts`, then failed with "The Payload schema changed without a migration...".
+    - Build was skipped.
+  - Run 47493727565 on `main` (Figma version, typecheck and tests only): success.
+  - The first push of `phase2-hosting-move` (`d35a7ac`) started no run, for an unknown reason. The next push did.
+- **Half-done:** the probe branch still exists on GitHub and locally. Deleting it needs the user's yes (Current status, item 8). The PLAN acceptance says "green on `main`"; that waits for the D-040 merge.
+- **Next:** P2.09 on the same branch.
 
 ### 2026-12-05 — Claude Code (Sonnet 5.5) — repo move to justjokinglabs-stack/olodoo (D-044)
 - **Changed:**
@@ -227,7 +242,7 @@ Newest first. Use the template in AGENT_RULES.md §3.
 
 Known-bug tests still marked `it.fails` in `src/lib/roomEngine.test.ts`: 7 of 7. Their fixes are P1.03, P1.06 (two tests), P1.09 and P1.10 (three tests).
 
-## Phase 2 — Move to Vercel + Neon, then build the real web product (3/25)
+## Phase 2 — Move to Vercel + Neon, then build the real web product (4/25)
 
 - [ ] P2.01 — Create the hosting accounts · needs user — PARTLY DONE: Neon project created 2026-12-05 (D-039); Vercel and Blob still to create
 - [x] P2.02 — Payload on Postgres and Vercel Blob — on branch `phase2-hosting-move`
@@ -236,7 +251,7 @@ Known-bug tests still marked `it.fails` in `src/lib/roomEngine.test.ts`: 7 of 7.
 - [x] P2.05 — Versions and drafts on content — on branch `phase2-hosting-move`
 - [ ] P2.06 — Idempotent seed script
 - [ ] P2.07 — Vercel project, environments and preview databases · needs user
-- [ ] P2.08 — CI builds and checks migrations — BLOCKED: done and checked locally on branch `phase2-hosting-move`; the GitHub CI runs need the user to push that branch and `p208-drift-probe`
+- [x] P2.08 — CI builds and checks migrations — on branch `phase2-hosting-move`; CI runs 47494074960 (green) and 47494112488 (probe fails the drift check)
 - [ ] P2.09 — Admin login, roles and a tamper-proof audit log
 - [ ] P2.10 — Rooms move to a `live_rooms` table
 - [ ] P2.11 — Cut over from Figma Make to Vercel · needs user
